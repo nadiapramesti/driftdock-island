@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** Hosts the island window. Runs as a foreground service so Android keeps it alive. */
 class OverlayService : Service() {
@@ -152,8 +151,7 @@ class OverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            // centre gravity: x is an offset from the screen centre, so resizing never shifts the pill
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.TOP or Gravity.START
             title = "DriftdockIsland"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -200,9 +198,9 @@ class OverlayService : Service() {
         val v = root ?: return
         val p = lp ?: return
         val screenW = anchor.value?.screenW ?: return
-        val w = b.width.coerceAtLeast(1)
+        val w = b.width.coerceIn(1, screenW)
         val h = b.height.coerceAtLeast(1)
-        val x = (b.centerX - screenW / 2f).roundToInt()
+        val x = windowLeft(b.centerX, w, screenW)
         if (p.x == x && p.y == b.top && p.width == w && p.height == h) return
         p.x = x
         p.y = b.top

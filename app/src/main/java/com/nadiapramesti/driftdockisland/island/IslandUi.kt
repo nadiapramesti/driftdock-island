@@ -116,6 +116,13 @@ val IslandSpring = spring<Rect>(dampingRatio = 0.78f, stiffness = 380f)
 /** Overlay window placement: horizontal centre (px), top, width, height. */
 data class WindowBox(val centerX: Float, val top: Int, val width: Int, val height: Int)
 
+/**
+ * Where the window's left edge goes for a given width. The service and the composable both call
+ * this — the composable with the width it actually got — so they always agree, frame for frame.
+ */
+fun windowLeft(centerX: Float, width: Int, screenW: Int): Int =
+    (centerX - width / 2f).roundToInt().coerceIn(0, (screenW - width).coerceAtLeast(0))
+
 private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(right, o.right), max(bottom, o.bottom))
 
 /**
@@ -177,7 +184,8 @@ fun IslandOverlay(
     // So nothing has to be re-offset when it resizes -> no sideways jump.
     fun push(r: Rect) {
         val half = max(abs(r.left - ax), abs(r.right - ax)) + padX
-        onWindow(WindowBox(ax, winTop.toInt(), ceil(half * 2).toInt(), ceil(r.bottom + padBottom - winTop).toInt()))
+        val w = ceil(half * 2).toInt().coerceAtMost(geo.screenW)
+        onWindow(WindowBox(ax, winTop.toInt(), w, ceil(r.bottom + padBottom - winTop).toInt()))
     }
     val modeNow by rememberUpdatedState(mode)
     val longPressOpensMedia by rememberUpdatedState(cfg.featMedia && now != null && !(cfg.featTimer && timer != null))
@@ -189,10 +197,10 @@ fun IslandOverlay(
 
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         // measured against the window's *real* current width, so pill and window can never disagree
-        val winW = constraints.maxWidth
+        val winLeft = windowLeft(ax, constraints.maxWidth, geo.screenW)
         Box(
             Modifier
-                .offset { IntOffset((r.left - ax + winW / 2f).roundToInt(), (r.top - winTop).roundToInt()) }
+                .offset { IntOffset((r.left - winLeft).roundToInt(), (r.top - winTop).roundToInt()) }
                 .size(wDp, hDp + 24.dp) // invisible tap strip under the pill (status bar may eat taps on top)
                 .pointerInput(Unit) {
                     detectTapGestures(
