@@ -35,6 +35,12 @@ object IslandBus {
     /** Last time the pill itself received a tap (used by the touch test on the calibration screen). */
     val lastTap = MutableStateFlow(0L)
 
+    /** Plain-text diagnostics shown on the calibration screen (what the overlay is actually doing). */
+    val diag = MutableStateFlow<Map<String, String>>(emptyMap())
+    fun diag(key: String, value: String) {
+        diag.value = diag.value + (key to value)
+    }
+
     private val requests = MutableSharedFlow<Pair<Flash, Long>>(extraBufferCapacity = 8)
     val flashRequests: SharedFlow<Pair<Flash, Long>> = requests
 

@@ -60,8 +60,11 @@ class OverlayService : Service() {
         super.onCreate()
         Prefs.init(this)
         wm = getSystemService(WindowManager::class.java)
+        IslandBus.diag.value = emptyMap()
+        IslandBus.diag("layanan", "mulai")
         goForeground()
         if (!Settings.canDrawOverlays(this)) {
+            IslandBus.diag("layanan", "berhenti: izin overlay belum ada")
             stopSelf()
             return
         }
@@ -84,6 +87,7 @@ class OverlayService : Service() {
                 !cal && (land || (full && cfg.hideFullscreen))
             }.collect { hide ->
                 IslandBus.hidden.value = hide
+                IslandBus.diag("tampil", if (hide) "disembunyiin" else "ya")
                 root?.visibility = if (hide) View.GONE else View.VISIBLE
                 if (hide) IslandBus.expanded.value = false
             }
@@ -110,6 +114,11 @@ class OverlayService : Service() {
 
     private fun refreshAnchor() {
         val a = Geometry.detect(this)
+        IslandBus.diag(
+            "kamera",
+            (if (a.hasCutout) "terdeteksi" else "nggak terdeteksi") +
+                " cx=${a.cx.toInt()} cy=${a.cy.toInt()} ${a.camW.toInt()}x${a.camH.toInt()} layar=${a.screenW}x${a.screenH}",
+        )
         landscape.value = a.landscape
         if (!a.landscape) anchor.value = a
     }
@@ -164,7 +173,12 @@ class OverlayService : Service() {
             // Don't let the system push the window below the status bar.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
         }
-        runCatching { wm.addView(view, params) }.onFailure { stopSelf(); return }
+        runCatching { wm.addView(view, params) }.onFailure {
+            IslandBus.diag("jendela", "GAGAL dipasang: ${it.javaClass.simpleName} ${it.message}")
+            stopSelf()
+            return
+        }
+        IslandBus.diag("jendela", "terpasang")
         root = view
         lp = params
     }
@@ -211,7 +225,8 @@ class OverlayService : Service() {
         p.y = b.top
         p.width = w
         p.height = h
-        runCatching { wm.updateViewLayout(v, p) }
+        val res = runCatching { wm.updateViewLayout(v, p) }
+        IslandBus.diag("posisi", "x=$x y=${b.top} ${w}x$h" + (res.exceptionOrNull()?.let { " ERR ${it.javaClass.simpleName}" } ?: ""))
     }
 
     private fun openApp(screen: String?) {

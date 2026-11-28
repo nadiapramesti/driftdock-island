@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -195,7 +196,9 @@ fun IslandOverlay(
     val shape = RoundedCornerShape((hDp / 2).coerceAtMost(30.dp))
     val idleHDp = with(dens) { geo.h.toDp() }
 
+    LaunchedEffect(Unit) { IslandBus.diag("gambar", "compose jalan") }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        SideEffect { IslandBus.diag("ukuran", "${constraints.maxWidth}x${constraints.maxHeight} · pil ${r.width.toInt()}x${r.height.toInt()} @${r.left.toInt()},${r.top.toInt()}") }
         // measured against the window's *real* current width, so pill and window can never disagree
         val winLeft = windowLeft(ax, constraints.maxWidth, geo.screenW)
         Box(

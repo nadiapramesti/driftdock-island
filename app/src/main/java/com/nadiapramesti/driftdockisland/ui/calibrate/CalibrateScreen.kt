@@ -145,6 +145,24 @@ fun CalibrateScreen(onSaved: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            val diag by IslandBus.diag.collectAsState()
+            Panel {
+                Text("Info teknis", style = T.h3, color = Ink.Text)
+                Text("Screenshot bagian ini kalau pil nggak muncul.", style = T.small, color = Ink.Muted)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "berjalan: $running\n" + diag.entries.joinToString("\n") { "${it.key}: ${it.value}" },
+                    style = T.num.copy(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(500)),
+                    color = Ink.Text,
+                )
+                Spacer(Modifier.height(12.dp))
+                GhostButton("Mulai ulang pulau", icon = Ic.Reset, modifier = Modifier.fillMaxWidth()) {
+                    OverlayService.stop(ctx)
+                    Prefs.update { it.copy(enabled = true) }
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ OverlayService.start(ctx) }, 600)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Text(
                 "Pil kadang nggak bisa di-tap persis di area status bar (Android naro overlay di bawah status bar). Area sentuhnya udah dilebihin ke bawah; kalau masih susah, turunin dikit pakai “Atas – bawah”.",
                 style = T.small.copy(fontSize = 12.5.sp, lineHeight = 18.sp), color = Ink.Faint,
