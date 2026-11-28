@@ -198,6 +198,12 @@ fun IslandOverlay(
 
     LaunchedEffect(Unit) { IslandBus.diag("gambar", "compose jalan") }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (constraints.maxWidth <= 1) {
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(120)
+                push(anim.value.union(target))
+            }
+        }
         SideEffect { IslandBus.diag("ukuran", "${constraints.maxWidth}x${constraints.maxHeight} · pil ${r.width.toInt()}x${r.height.toInt()} @${r.left.toInt()},${r.top.toInt()}") }
         // measured against the window's *real* current width, so pill and window can never disagree
         val winLeft = windowLeft(ax, constraints.maxWidth, geo.screenW)

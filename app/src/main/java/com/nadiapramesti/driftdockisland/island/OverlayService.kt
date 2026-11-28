@@ -173,15 +173,23 @@ class OverlayService : Service() {
             // Don't let the system push the window below the status bar.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
         }
+        // Set these BEFORE addView: Compose may ask for the first resize while addView is still running.
+        root = view
+        lp = params
         runCatching { wm.addView(view, params) }.onFailure {
+            root = null
+            lp = null
             IslandBus.diag("jendela", "GAGAL dipasang: ${it.javaClass.simpleName} ${it.message}")
             stopSelf()
             return
         }
+        attached = true
         IslandBus.diag("jendela", "terpasang")
-        root = view
-        lp = params
+        pending?.let { pending = null; applyWindow(it) }
     }
+
+    private var attached = false
+    private var pending: WindowBox? = null
 
     /**
      * A 1px invisible, untouchable window that is laid out *inside* the system bars.
@@ -214,13 +222,17 @@ class OverlayService : Service() {
     }
 
     private fun applyWindow(b: WindowBox) {
-        val v = root ?: return
-        val p = lp ?: return
+        val v = root
+        val p = lp
+        if (v == null || p == null || !attached) {
+            pending = b // not on screen yet; apply right after addView
+            return
+        }
         val screenW = anchor.value?.screenW ?: return
         val w = b.width.coerceIn(1, screenW)
         val h = b.height.coerceAtLeast(1)
         val x = windowLeft(b.centerX, w, screenW)
-        if (p.x == x && p.y == b.top && p.width == w && p.height == h) return
+        if (p.x == x && p.y == b.top && p.width == w && p.height == h && v.width > 1) return
         p.x = x
         p.y = b.top
         p.width = w
