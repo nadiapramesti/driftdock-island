@@ -1,6 +1,7 @@
 package com.nadiapramesti.driftdockisland.island
 
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -26,6 +27,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.nadiapramesti.driftdockisland.MainActivity
 import com.nadiapramesti.driftdockisland.data.Prefs
+import com.nadiapramesti.driftdockisland.media.MediaHub
 import com.nadiapramesti.driftdockisland.system.Notifs
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import kotlinx.coroutines.CoroutineScope
@@ -122,7 +124,7 @@ class OverlayService : Service() {
                     IslandOverlay(
                         anchor = a,
                         onWindow = ::applyWindow,
-                        onOpenApp = { openApp(null) },
+                        onOpenApp = { media -> if (!media || !openMediaApp()) openApp(null) },
                         onCalibrate = { IslandBus.expanded.value = false; openApp(MainActivity.SCREEN_CALIBRATE) },
                     )
                 }
@@ -177,6 +179,27 @@ class OverlayService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (screen != null) i.putExtra(MainActivity.EXTRA_SCREEN, screen)
         runCatching { startActivity(i) }
+    }
+
+    /** Long-press while music is around: jump into the player (Spotify, YT Music, …). */
+    private fun openMediaApp(): Boolean {
+        val np = MediaHub.now.value ?: return false
+        val pi = np.sessionActivity
+        if (pi != null) {
+            val ok = runCatching {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    @Suppress("DEPRECATION")
+                    val opts = ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    pi.send(opts.toBundle())
+                } else {
+                    pi.send()
+                }
+            }.isSuccess
+            if (ok) return true
+        }
+        val launch = packageManager.getLaunchIntentForPackage(np.pkg) ?: return false
+        return runCatching { startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     override fun onDestroy() {

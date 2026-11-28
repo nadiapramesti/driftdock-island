@@ -11,10 +11,12 @@ class MediaListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         connected.value = true
+        MediaHub.start(this)
     }
 
     override fun onListenerDisconnected() {
         connected.value = false
+        MediaHub.stop()
         super.onListenerDisconnected()
     }
 

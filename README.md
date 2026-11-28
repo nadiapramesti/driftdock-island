@@ -22,7 +22,7 @@ APK debug ditandatangani pakai `app/debug.keystore` yang sama tiap build, jadi u
 ## Roadmap
 
 1. ✅ Overlay pil + posisi kamera + onboarding izin
-2. ⏳ Lagu yang diputar
+2. ✅ Lagu yang diputar
 3. ⏳ Timer & pomodoro
 4. ⏳ Status cepat
 5. ⏳ Agenda

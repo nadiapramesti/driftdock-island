@@ -1,8 +1,10 @@
 package com.nadiapramesti.driftdockisland
 
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.service.notification.NotificationListenerService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import com.nadiapramesti.driftdockisland.data.Prefs
 import com.nadiapramesti.driftdockisland.island.IslandBus
 import com.nadiapramesti.driftdockisland.island.OverlayService
+import com.nadiapramesti.driftdockisland.media.MediaListener
 import com.nadiapramesti.driftdockisland.system.Perms
 import com.nadiapramesti.driftdockisland.ui.calibrate.CalibrateScreen
 import com.nadiapramesti.driftdockisland.ui.home.HomeScreen
@@ -60,6 +63,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Perms.refresh(this)
+        if (Perms.state.value.listener && !MediaListener.connected.value) {
+            runCatching { NotificationListenerService.requestRebind(ComponentName(this, MediaListener::class.java)) }
+        }
         if (Prefs.current.enabled && !IslandBus.running.value) OverlayService.start(this)
     }
 

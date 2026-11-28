@@ -28,10 +28,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadiapramesti.driftdockisland.data.Prefs
+import com.nadiapramesti.driftdockisland.island.Cover
+import com.nadiapramesti.driftdockisland.island.Equalizer
 import com.nadiapramesti.driftdockisland.island.IslandBus
+import com.nadiapramesti.driftdockisland.media.MediaHub
 import com.nadiapramesti.driftdockisland.island.OverlayService
 import com.nadiapramesti.driftdockisland.system.OemGuides
 import com.nadiapramesti.driftdockisland.system.Perms
@@ -42,6 +46,7 @@ import com.nadiapramesti.driftdockisland.ui.components.IslandDemo
 import com.nadiapramesti.driftdockisland.ui.components.Panel
 import com.nadiapramesti.driftdockisland.ui.components.PhoneStage
 import com.nadiapramesti.driftdockisland.ui.components.PrimaryButton
+import com.nadiapramesti.driftdockisland.ui.components.RoundButton
 import com.nadiapramesti.driftdockisland.ui.components.StatusTag
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import com.nadiapramesti.driftdockisland.ui.theme.Ink
@@ -77,6 +82,9 @@ fun HomeScreen(onCalibrate: () -> Unit) {
             Spacer(Modifier.height(20.dp))
             PhoneStage { IslandDemo(DemoFlashes) }
             Spacer(Modifier.height(14.dp))
+
+            NowPlayingCard(perms.listener)
+            Spacer(Modifier.height(12.dp))
 
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,5 +177,39 @@ private fun Gesture(what: String, does: String) {
         )
         Spacer(Modifier.width(12.dp))
         Text(does, style = T.small.copy(fontSize = 14.sp), color = Ink.Muted)
+    }
+}
+
+@Composable
+private fun NowPlayingCard(listenerAllowed: Boolean) {
+    val ctx = LocalContext.current
+    val np by MediaHub.now.collectAsState()
+    val accent = LocalAccent.current
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Cover(np?.art, 52.dp, 14.dp, accent)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Eyebrow(if (np?.playing == true) "Lagi diputar" else "Lagu", color = if (np?.playing == true) accent else Ink.Muted)
+                Spacer(Modifier.height(2.dp))
+                Text(np?.title ?: "Belum ada lagu", style = T.h3, color = Ink.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    np?.let { listOf(it.artist, it.appName).filter { s -> s.isNotBlank() }.joinToString(" · ") }
+                        ?: if (listenerAllowed) "Putar di Spotify, YouTube Music, YouTube…" else "Butuh akses notifikasi",
+                    style = T.small, color = Ink.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (np != null) Equalizer(np?.playing == true, accent, 16.dp)
+        }
+        Spacer(Modifier.height(14.dp))
+        if (!listenerAllowed) {
+            GhostButton("Izinkan akses notifikasi", icon = Ic.Open, modifier = Modifier.fillMaxWidth()) { Perms.open(ctx, Perms.listener(ctx)) }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Ic.Prev, size = 48.dp) { MediaHub.prev() }
+                RoundButton(if (np?.playing == true) Ic.Pause else Ic.Play, size = 58.dp, filled = true) { MediaHub.playPause() }
+                RoundButton(Ic.Next, size = 48.dp) { MediaHub.next() }
+            }
+        }
     }
 }

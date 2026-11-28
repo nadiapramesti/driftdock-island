@@ -7,6 +7,7 @@ import android.os.BatteryManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -66,6 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.nadiapramesti.driftdockisland.data.Prefs
+import com.nadiapramesti.driftdockisland.media.MediaHub
+import com.nadiapramesti.driftdockisland.media.MediaListener
+import com.nadiapramesti.driftdockisland.media.NowPlaying
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import com.nadiapramesti.driftdockisland.ui.theme.Ink
 import com.nadiapramesti.driftdockisland.ui.theme.T
@@ -85,6 +89,10 @@ sealed interface Mode {
         override val key = "idle"
     }
 
+    data class Live(val kind: LiveKind) : Mode {
+        override val key: String get() = "live-$kind"
+    }
+
     data class Pop(val f: Flash) : Mode {
         override val key: String get() = "pop${f.key}"
     }
@@ -93,6 +101,8 @@ sealed interface Mode {
         override val key = "panel"
     }
 }
+
+enum class LiveKind { Music }
 
 val IslandSpring = spring<Rect>(dampingRatio = 0.78f, stiffness = 380f)
 
@@ -107,10 +117,12 @@ private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(r
 fun IslandOverlay(
     anchor: Anchor,
     onWindow: (IntRect) -> Unit,
-    onOpenApp: () -> Unit,
+    onOpenApp: (media: Boolean) -> Unit,
     onCalibrate: () -> Unit,
 ) {
     val cfg by Prefs.config.collectAsState()
+    val now by MediaHub.now.collectAsState()
+    val listenerOn by MediaListener.connected.collectAsState()
     val expanded by IslandBus.expanded.collectAsState()
     val flash by IslandBus.flash.collectAsState()
     val calibrating by IslandBus.calibrating.collectAsState()
@@ -124,11 +136,14 @@ fun IslandOverlay(
     val mode: Mode = when {
         expanded -> Mode.Panel
         f != null -> Mode.Pop(f)
+        cfg.featMedia && now?.playing == true -> Mode.Live(LiveKind.Music)
         else -> Mode.Idle
     }
-    val panelH = geo.h + (12 + 46 + 16) * d
+    val showMedia = cfg.featMedia
+    val panelH = geo.h + (12 + (if (showMedia) MEDIA_H + 12 else 0) + 46 + 16) * d
     fun sizeOf(m: Mode): Pair<Float, Float> = when (m) {
         Mode.Idle -> geo.idleW to geo.h
+        is Mode.Live -> geo.compactW to geo.h
         is Mode.Pop -> geo.flashW to geo.flashH
         Mode.Panel -> geo.panelW to panelH
     }
@@ -176,7 +191,7 @@ fun IslandOverlay(
                         onLongPress = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             IslandBus.expanded.value = false
-                            onOpenApp()
+                            onOpenApp(cfg.featMedia && now != null)
                         },
                     )
                 },
@@ -184,7 +199,7 @@ fun IslandOverlay(
             Box(
                 Modifier
                     .size(wDp, hDp)
-                    .shadow(if (mode == Mode.Idle) 0.dp else 18.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                    .shadow(if (mode == Mode.Idle || mode is Mode.Live) 0.dp else 18.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(shape)
                     .background(Color.Black)
                     .then(if (calibrating) Modifier.border(1.5.dp, accent, shape) else Modifier),
@@ -204,8 +219,12 @@ fun IslandOverlay(
                     Box(Modifier.requiredSize(with(dens) { cw.toDp() }, with(dens) { ch.toDp() })) {
                         when (m) {
                             Mode.Idle -> if (calibrating) CalibrateMarks(accent) else Unit
+                            is Mode.Live -> LiveMusic(now, accent, idleHDp)
                             is Mode.Pop -> FlashContent(m.f, accent, idleHDp)
-                            Mode.Panel -> PanelContent(accent, idleHDp, onOpenApp, onCalibrate)
+                            Mode.Panel -> PanelContent(
+                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn,
+                                onOpenApp = { onOpenApp(false) }, onCalibrate = onCalibrate,
+                            )
                         }
                     }
                 }
@@ -286,7 +305,15 @@ private fun readBattery(ctx: Context): BatterySnap? {
 }
 
 @Composable
-private fun PanelContent(accent: Color, cameraBand: Dp, onOpenApp: () -> Unit, onCalibrate: () -> Unit) {
+private fun PanelContent(
+    accent: Color,
+    cameraBand: Dp,
+    np: NowPlaying?,
+    showMedia: Boolean,
+    listenerOn: Boolean,
+    onOpenApp: () -> Unit,
+    onCalibrate: () -> Unit,
+) {
     val ctx = LocalContext.current
     val battery = remember { readBattery(ctx) }
     val date = remember { SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("id-ID")).format(Date()) }
@@ -305,6 +332,10 @@ private fun PanelContent(accent: Color, cameraBand: Dp, onOpenApp: () -> Unit, o
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (showMedia) {
+            MediaSection(np, accent, listenerOn)
+            Spacer(Modifier.height(12.dp))
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IslandAction("Buka app", Ic.Open, accent, onOpenApp)
             IslandAction("Atur posisi", Ic.Target, accent, onCalibrate)
@@ -327,5 +358,140 @@ private fun RowScope.IslandAction(text: String, icon: androidx.compose.ui.graphi
         Icon(icon, null, tint = accent, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, style = T.small.copy(fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)), color = Color.White)
+    }
+}
+
+const val MEDIA_H = 150
+
+/** Compact idle: cover on the left of the camera, equalizer on the right. */
+@Composable
+private fun LiveMusic(np: NowPlaying?, accent: Color, band: Dp) {
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = ((band - 22.dp) / 2).coerceAtLeast(6.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(np?.art, 22.dp, 7.dp, accent)
+        Spacer(Modifier.weight(1f))
+        Equalizer(np?.playing == true, accent, 13.dp)
+    }
+}
+
+@Composable
+fun Cover(art: android.graphics.Bitmap?, size: Dp, radius: Dp, accent: Color) {
+    if (art != null) {
+        Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(RoundedCornerShape(radius)))
+    } else {
+        Box(
+            Modifier.size(size).clip(RoundedCornerShape(radius))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent, Color(0xFF3A1F45)))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Ic.Music, null, tint = Color.White, modifier = Modifier.size(size * 0.5f)) }
+    }
+}
+
+@Composable
+fun Equalizer(playing: Boolean, color: Color, height: Dp) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
+    Row(Modifier.height(height), horizontalArrangement = Arrangement.spacedBy(2.5.dp), verticalAlignment = Alignment.Bottom) {
+        repeat(4) { i ->
+            val v by t.animateFloat(
+                initialValue = 0.25f,
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    tween(380 + i * 85, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    androidx.compose.animation.core.RepeatMode.Reverse,
+                    androidx.compose.animation.core.StartOffset(i * 120),
+                ),
+                label = "bar$i",
+            )
+            Box(Modifier.width(3.dp).fillMaxHeight(if (playing) v else 0.28f).clip(RoundedCornerShape(50)).background(color))
+        }
+    }
+}
+
+private fun fmt(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+@Composable
+private fun MediaSection(np: NowPlaying?, accent: Color, listenerOn: Boolean) {
+    var pos by remember { mutableStateOf(np?.positionNow() ?: 0L) }
+    LaunchedEffect(np) {
+        pos = np?.positionNow() ?: 0L
+        while (np?.playing == true) {
+            kotlinx.coroutines.delay(1000)
+            pos = np.positionNow()
+        }
+    }
+    Column(Modifier.fillMaxWidth().height(MEDIA_H.dp).padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Cover(np?.art, 56.dp, 14.dp, accent)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    np?.title ?: "Belum ada lagu",
+                    style = T.h3.copy(fontSize = 15.5.sp, lineHeight = 20.sp), color = Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    when {
+                        np != null -> listOf(np.artist, np.appName).filter { it.isNotBlank() }.joinToString(" · ")
+                        !listenerOn -> "Izinkan akses notifikasi di app dulu"
+                        else -> "Putar sesuatu di Spotify, YouTube Music, dll."
+                    },
+                    style = T.small.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.55f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (np != null) {
+                Spacer(Modifier.width(10.dp))
+                Equalizer(np.playing, accent, 16.dp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val dur = np?.durationMs ?: 0L
+        val frac = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+        Box(
+            Modifier.fillMaxWidth().height(12.dp)
+                .pointerInput(np?.pkg) { detectTapGestures { o -> MediaHub.seekTo(o.x / size.width) } },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac).clip(RoundedCornerShape(50)).background(accent))
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(16.dp)) {
+            Text(if (dur > 0) fmt(pos) else "", style = T.num.copy(fontSize = 11.sp), color = Color.White.copy(alpha = 0.45f))
+            Spacer(Modifier.weight(1f))
+            Text(if (dur > 0) "-" + fmt(dur - pos) else "", style = T.num.copy(fontSize = 11.sp), color = Color.White.copy(alpha = 0.45f))
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            Modifier.fillMaxWidth().height(52.dp),
+            horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val on = np != null
+            Ctl(Ic.Prev, 44.dp, false, on) { MediaHub.prev() }
+            Ctl(if (np?.playing == true) Ic.Pause else Ic.Play, 52.dp, true, on) { MediaHub.playPause() }
+            Ctl(Ic.Next, 44.dp, false, on) { MediaHub.next() }
+        }
+    }
+}
+
+@Composable
+private fun Ctl(icon: androidx.compose.ui.graphics.vector.ImageVector, size: Dp, big: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(50))
+            .background(if (big) Color.White.copy(alpha = if (enabled) 1f else 0.2f) else Color.White.copy(alpha = 0.09f))
+            .clickable(enabled = enabled) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = if (big) Color.Black else Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(size * 0.42f))
     }
 }
