@@ -1,0 +1,173 @@
+package com.nadiapramesti.driftdockisland.ui.home
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nadiapramesti.driftdockisland.data.Prefs
+import com.nadiapramesti.driftdockisland.island.IslandBus
+import com.nadiapramesti.driftdockisland.island.OverlayService
+import com.nadiapramesti.driftdockisland.system.OemGuides
+import com.nadiapramesti.driftdockisland.system.Perms
+import com.nadiapramesti.driftdockisland.ui.components.DemoFlashes
+import com.nadiapramesti.driftdockisland.ui.components.Eyebrow
+import com.nadiapramesti.driftdockisland.ui.components.GhostButton
+import com.nadiapramesti.driftdockisland.ui.components.IslandDemo
+import com.nadiapramesti.driftdockisland.ui.components.Panel
+import com.nadiapramesti.driftdockisland.ui.components.PhoneStage
+import com.nadiapramesti.driftdockisland.ui.components.PrimaryButton
+import com.nadiapramesti.driftdockisland.ui.components.StatusTag
+import com.nadiapramesti.driftdockisland.ui.theme.Ic
+import com.nadiapramesti.driftdockisland.ui.theme.Ink
+import com.nadiapramesti.driftdockisland.ui.theme.LocalAccent
+import com.nadiapramesti.driftdockisland.ui.theme.T
+
+@Composable
+fun HomeScreen(onCalibrate: () -> Unit) {
+    val ctx = LocalContext.current
+    val running by IslandBus.running.collectAsState()
+    val perms by Perms.state.collectAsState()
+    val accent = LocalAccent.current
+
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        ) {
+            // leave the very top free: the real island lives there
+            Spacer(Modifier.height(64.dp))
+            Eyebrow("Driftdock Island", color = accent)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (running) "Pulau nyala" else "Pulau mati", style = T.display, color = Ink.Text)
+                Spacer(Modifier.weight(1f))
+                StatusTag(running, "aktif", "off")
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (running) "Tap pil di kamera buat buka panel, tahan buat buka app-nya."
+                else "Nyalain biar pil nempel di kamera depan, di atas semua app.",
+                style = T.body, color = Ink.Muted,
+            )
+            Spacer(Modifier.height(20.dp))
+            PhoneStage { IslandDemo(DemoFlashes) }
+            Spacer(Modifier.height(14.dp))
+
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Ic.Target)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Posisi & ukuran pil", style = T.h3, color = Ink.Text)
+                        Text("Geser sampai pas ngelilingin kamera.", style = T.small, color = Ink.Muted)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                GhostButton("Atur posisi", icon = Ic.Sliders, modifier = Modifier.fillMaxWidth(), onClick = onCalibrate)
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Panel {
+                Text("Izin", style = T.h3, color = Ink.Text)
+                Spacer(Modifier.height(4.dp))
+                Text("Semua data cuma di HP ini. Tanpa akun, tanpa pelacakan.", style = T.small, color = Ink.Muted)
+                Spacer(Modifier.height(10.dp))
+                PermRow("Tampil di atas app lain", perms.overlay) { Perms.open(ctx, Perms.overlay(ctx)) }
+                PermRow("Akses notifikasi (lagu)", perms.listener) { Perms.open(ctx, Perms.listener(ctx)) }
+                if (Build.VERSION.SDK_INT >= 33) PermRow("Kirim notifikasi", perms.notif) { Perms.open(ctx, Perms.appNotifications(ctx)) }
+                PermRow("Bebas optimasi baterai", perms.battery, last = true) {
+                    if (!Perms.open(ctx, OemGuides.forThisPhone(ctx).intents)) Perms.open(ctx, Perms.batteryList(ctx))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Panel {
+                Text("Gestur", style = T.h3, color = Ink.Text)
+                Spacer(Modifier.height(10.dp))
+                Gesture("Tap", "Buka / tutup panel")
+                Gesture("Tahan", "Buka app-nya")
+                Gesture("Tap di luar", "Lipat panel lagi")
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+            if (running) {
+                GhostButton("Matikan pulau", icon = Ic.Power, tint = Ink.Warn, height = 58.dp, modifier = Modifier.fillMaxWidth()) {
+                    Prefs.update { it.copy(enabled = false) }
+                    OverlayService.stop(ctx)
+                }
+            } else {
+                PrimaryButton("Nyalakan pulau", icon = Ic.Power) {
+                    if (!perms.overlay) {
+                        Perms.open(ctx, Perms.overlay(ctx))
+                    } else {
+                        Prefs.update { it.copy(enabled = true) }
+                        OverlayService.start(ctx)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconTile(icon: ImageVector) {
+    val accent = LocalAccent.current
+    Box(
+        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun PermRow(label: String, ok: Boolean, last: Boolean = false, onFix: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(if (ok) Ink.Good else Ink.Warn))
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = T.small.copy(fontSize = 14.5.sp), color = Ink.Text, modifier = Modifier.weight(1f))
+        if (ok) {
+            Icon(Ic.Check, null, tint = Ink.Good, modifier = Modifier.size(18.dp))
+        } else {
+            GhostButton("Perbaiki", height = 38.dp, onClick = onFix)
+        }
+    }
+    if (!last) HorizontalDivider(color = Ink.Line, thickness = 1.dp)
+}
+
+@Composable
+private fun Gesture(what: String, does: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            what, style = T.label, color = Ink.Text,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Ink.Surface2).padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(does, style = T.small.copy(fontSize = 14.sp), color = Ink.Muted)
+    }
+}
