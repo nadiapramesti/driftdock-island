@@ -29,6 +29,7 @@ import com.nadiapramesti.driftdockisland.MainActivity
 import com.nadiapramesti.driftdockisland.data.Prefs
 import com.nadiapramesti.driftdockisland.media.MediaHub
 import com.nadiapramesti.driftdockisland.system.Notifs
+import com.nadiapramesti.driftdockisland.system.StatusWatcher
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ class OverlayService : Service() {
     private val owner = OverlayOwner()
     private val anchor = MutableStateFlow<Anchor?>(null)
     private val landscape = MutableStateFlow(false)
+    private var status: StatusWatcher? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -66,6 +68,7 @@ class OverlayService : Service() {
         refreshAnchor()
         attach()
         IslandBus.running.value = true
+        status = StatusWatcher(this).also { it.start() }
 
         scope.launch {
             IslandBus.flashRequests.collectLatest { (f, ms) ->
@@ -204,6 +207,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        status?.stop()
         root?.let { runCatching { wm.removeViewImmediate(it) } }
         root = null
         owner.stop()
