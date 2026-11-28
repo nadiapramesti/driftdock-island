@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,10 @@ import com.nadiapramesti.driftdockisland.island.Cover
 import com.nadiapramesti.driftdockisland.island.Equalizer
 import com.nadiapramesti.driftdockisland.island.IslandBus
 import com.nadiapramesti.driftdockisland.media.MediaHub
+import com.nadiapramesti.driftdockisland.island.rememberTimerLeft
+import com.nadiapramesti.driftdockisland.island.timerColor
+import com.nadiapramesti.driftdockisland.timer.TimerEngine
+import com.nadiapramesti.driftdockisland.timer.fmtClock
 import com.nadiapramesti.driftdockisland.island.OverlayService
 import com.nadiapramesti.driftdockisland.system.OemGuides
 import com.nadiapramesti.driftdockisland.system.Perms
@@ -85,6 +90,8 @@ fun HomeScreen(onCalibrate: () -> Unit) {
 
             NowPlayingCard(perms.listener)
             Spacer(Modifier.height(12.dp))
+            TimerCard()
+            Spacer(Modifier.height(12.dp))
 
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,6 +115,7 @@ fun HomeScreen(onCalibrate: () -> Unit) {
                 PermRow("Tampil di atas app lain", perms.overlay) { Perms.open(ctx, Perms.overlay(ctx)) }
                 PermRow("Akses notifikasi (lagu)", perms.listener) { Perms.open(ctx, Perms.listener(ctx)) }
                 if (Build.VERSION.SDK_INT >= 33) PermRow("Kirim notifikasi", perms.notif) { Perms.open(ctx, Perms.appNotifications(ctx)) }
+                if (Build.VERSION.SDK_INT >= 31) PermRow("Alarm tepat waktu (timer)", perms.exactAlarm) { Perms.open(ctx, Perms.exactAlarm(ctx)) }
                 PermRow("Bebas optimasi baterai", perms.battery, last = true) {
                     if (!Perms.open(ctx, OemGuides.forThisPhone(ctx).intents)) Perms.open(ctx, Perms.batteryList(ctx))
                 }
@@ -209,6 +217,50 @@ private fun NowPlayingCard(listenerAllowed: Boolean) {
                 RoundButton(Ic.Prev, size = 48.dp) { MediaHub.prev() }
                 RoundButton(if (np?.playing == true) Ic.Pause else Ic.Play, size = 58.dp, filled = true) { MediaHub.playPause() }
                 RoundButton(Ic.Next, size = 48.dp) { MediaHub.next() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerCard() {
+    val ctx = LocalContext.current
+    val t by TimerEngine.state.collectAsState()
+    val accent = LocalAccent.current
+    val left = rememberTimerLeft(t)
+    Panel {
+        val cur = t
+        if (cur == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Ic.Timer)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Timer & pomodoro", style = T.h3, color = Ink.Text)
+                    Text("Hitung mundurnya tampil live di pil.", style = T.small, color = Ink.Muted)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 15).forEach { m ->
+                    GhostButton("$m mnt", modifier = Modifier.weight(1f), height = 50.dp) { TimerEngine.startQuick(ctx, m) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Fokus 25 mnt + istirahat 5", icon = Ic.Focus) { TimerEngine.startFocus(ctx) }
+        } else {
+            val c = timerColor(cur.kind, accent)
+            Eyebrow(if (cur.paused) "${cur.label} · dijeda" else cur.label, color = c)
+            Spacer(Modifier.height(4.dp))
+            Text(fmtClock(left), style = T.display.copy(fontSize = 56.sp, lineHeight = 58.sp, fontFeatureSettings = "tnum"), color = Ink.Text)
+            Spacer(Modifier.height(10.dp))
+            val frac = if (cur.totalMs > 0) 1f - left.toFloat() / cur.totalMs else 0f
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Ink.Line)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).clip(RoundedCornerShape(50)).background(c))
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GhostButton(if (cur.paused) "Lanjut" else "Jeda", icon = if (cur.paused) Ic.Play else Ic.Pause, modifier = Modifier.weight(1f)) { TimerEngine.toggle(ctx) }
+                GhostButton("Stop", icon = Ic.Stop, tint = Ink.Warn, modifier = Modifier.weight(1f)) { TimerEngine.stop(ctx) }
             }
         }
     }

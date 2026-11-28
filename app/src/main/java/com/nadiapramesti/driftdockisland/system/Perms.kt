@@ -1,6 +1,7 @@
 package com.nadiapramesti.driftdockisland.system
 
 import android.Manifest
+import android.app.AlarmManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -21,6 +22,7 @@ data class PermStatus(
     val listener: Boolean = false,
     val notif: Boolean = false,
     val battery: Boolean = false,
+    val exactAlarm: Boolean = true,
 )
 
 object Perms {
@@ -33,6 +35,7 @@ object Perms {
             listener = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName),
             notif = notifGranted(ctx),
             battery = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName),
+            exactAlarm = Build.VERSION.SDK_INT < 31 || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
         )
     }
 
@@ -62,6 +65,10 @@ object Perms {
         list += Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         return list
     }
+
+    fun exactAlarm(ctx: Context): List<Intent> =
+        if (Build.VERSION.SDK_INT >= 31) listOf(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg(ctx))) + appDetails(ctx)
+        else appDetails(ctx)
 
     fun appDetails(ctx: Context) = listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg(ctx)))
 

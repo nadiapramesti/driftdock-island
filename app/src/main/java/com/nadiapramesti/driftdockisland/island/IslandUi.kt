@@ -70,6 +70,10 @@ import com.nadiapramesti.driftdockisland.data.Prefs
 import com.nadiapramesti.driftdockisland.media.MediaHub
 import com.nadiapramesti.driftdockisland.media.MediaListener
 import com.nadiapramesti.driftdockisland.media.NowPlaying
+import com.nadiapramesti.driftdockisland.timer.TimerEngine
+import com.nadiapramesti.driftdockisland.timer.TimerKind
+import com.nadiapramesti.driftdockisland.timer.TimerState
+import com.nadiapramesti.driftdockisland.timer.fmtClock
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import com.nadiapramesti.driftdockisland.ui.theme.Ink
 import com.nadiapramesti.driftdockisland.ui.theme.T
@@ -102,7 +106,7 @@ sealed interface Mode {
     }
 }
 
-enum class LiveKind { Music }
+enum class LiveKind { Music, Timer }
 
 val IslandSpring = spring<Rect>(dampingRatio = 0.78f, stiffness = 380f)
 
@@ -123,6 +127,7 @@ fun IslandOverlay(
     val cfg by Prefs.config.collectAsState()
     val now by MediaHub.now.collectAsState()
     val listenerOn by MediaListener.connected.collectAsState()
+    val timer by TimerEngine.state.collectAsState()
     val expanded by IslandBus.expanded.collectAsState()
     val flash by IslandBus.flash.collectAsState()
     val calibrating by IslandBus.calibrating.collectAsState()
@@ -136,11 +141,13 @@ fun IslandOverlay(
     val mode: Mode = when {
         expanded -> Mode.Panel
         f != null -> Mode.Pop(f)
+        cfg.featTimer && timer != null -> Mode.Live(LiveKind.Timer)
         cfg.featMedia && now?.playing == true -> Mode.Live(LiveKind.Music)
         else -> Mode.Idle
     }
     val showMedia = cfg.featMedia
-    val panelH = geo.h + (12 + (if (showMedia) MEDIA_H + 12 else 0) + 46 + 16) * d
+    val showTimer = cfg.featTimer
+    val panelH = geo.h + (12 + (if (showMedia) MEDIA_H + 12 else 0) + (if (showTimer) TIMER_H + 12 else 0) + 46 + 16) * d
     fun sizeOf(m: Mode): Pair<Float, Float> = when (m) {
         Mode.Idle -> geo.idleW to geo.h
         is Mode.Live -> geo.compactW to geo.h
@@ -171,6 +178,7 @@ fun IslandOverlay(
     }
 
     val modeNow by rememberUpdatedState(mode)
+    val longPressOpensMedia by rememberUpdatedState(cfg.featMedia && now != null && !(cfg.featTimer && timer != null))
     val r = anim.value
     val wDp = with(dens) { r.width.toDp() }
     val hDp = with(dens) { r.height.toDp() }
@@ -191,7 +199,7 @@ fun IslandOverlay(
                         onLongPress = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             IslandBus.expanded.value = false
-                            onOpenApp(cfg.featMedia && now != null)
+                            onOpenApp(longPressOpensMedia)
                         },
                     )
                 },
@@ -219,10 +227,10 @@ fun IslandOverlay(
                     Box(Modifier.requiredSize(with(dens) { cw.toDp() }, with(dens) { ch.toDp() })) {
                         when (m) {
                             Mode.Idle -> if (calibrating) CalibrateMarks(accent) else Unit
-                            is Mode.Live -> LiveMusic(now, accent, idleHDp)
+                            is Mode.Live -> if (m.kind == LiveKind.Timer) LiveTimer(timer, accent, idleHDp) else LiveMusic(now, accent, idleHDp)
                             is Mode.Pop -> FlashContent(m.f, accent, idleHDp)
                             Mode.Panel -> PanelContent(
-                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn,
+                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer,
                                 onOpenApp = { onOpenApp(false) }, onCalibrate = onCalibrate,
                             )
                         }
@@ -311,6 +319,8 @@ private fun PanelContent(
     np: NowPlaying?,
     showMedia: Boolean,
     listenerOn: Boolean,
+    showTimer: Boolean,
+    timer: TimerState?,
     onOpenApp: () -> Unit,
     onCalibrate: () -> Unit,
 ) {
@@ -334,6 +344,10 @@ private fun PanelContent(
         Spacer(Modifier.height(12.dp))
         if (showMedia) {
             MediaSection(np, accent, listenerOn)
+            Spacer(Modifier.height(12.dp))
+        }
+        if (showTimer) {
+            TimerSection(timer, accent)
             Spacer(Modifier.height(12.dp))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -493,5 +507,89 @@ private fun Ctl(icon: androidx.compose.ui.graphics.vector.ImageVector, size: Dp,
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = if (big) Color.Black else Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(size * 0.42f))
+    }
+}
+
+const val TIMER_H = 56
+
+/** Ticks once per second, only while someone is looking at a countdown. */
+@Composable
+fun rememberTimerLeft(t: TimerState?): Long {
+    var left by remember { mutableStateOf(t?.left() ?: 0L) }
+    LaunchedEffect(t) {
+        left = t?.left() ?: 0L
+        while (t != null && !t.paused) {
+            val now = System.currentTimeMillis()
+            left = t.left(now)
+            kotlinx.coroutines.delay(((left % 1000).takeIf { it > 0 } ?: 1000L).coerceAtLeast(50))
+        }
+    }
+    return left
+}
+
+fun timerColor(kind: TimerKind?, accent: Color): Color = if (kind == TimerKind.Break) Ink.Break else accent
+
+fun timerIcon(kind: TimerKind?) = when (kind) {
+    TimerKind.Focus -> Ic.Focus
+    TimerKind.Break -> Ic.Coffee
+    else -> Ic.Timer
+}
+
+@Composable
+private fun LiveTimer(t: TimerState?, accent: Color, band: Dp) {
+    val left = rememberTimerLeft(t)
+    val c = timerColor(t?.kind, accent)
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = ((band - 20.dp) / 2).coerceAtLeast(8.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (t?.paused == true) Ic.Pause else timerIcon(t?.kind), null, tint = c, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.weight(1f))
+        Text(
+            fmtClock(left),
+            style = T.num.copy(fontSize = 14.5.sp, lineHeight = 16.sp),
+            color = if (t?.paused == true) Color.White.copy(alpha = 0.5f) else c,
+        )
+    }
+}
+
+@Composable
+private fun TimerSection(t: TimerState?, accent: Color) {
+    val ctx = LocalContext.current
+    Box(Modifier.fillMaxWidth().height(TIMER_H.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        if (t == null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 15).forEach { m -> TimerChip("$m mnt", accent, Modifier.weight(1f)) { TimerEngine.startQuick(ctx, m) } }
+                TimerChip("Fokus 25", accent, Modifier.weight(1.25f), filled = true) { TimerEngine.startFocus(ctx) }
+            }
+        } else {
+            val left = rememberTimerLeft(t)
+            val c = timerColor(t.kind, accent)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                    Icon(timerIcon(t.kind), null, tint = c, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (t.paused) "${t.label} · jeda" else t.label, style = T.small.copy(fontSize = 12.5.sp), color = Color.White.copy(alpha = 0.55f))
+                    Text(fmtClock(left), style = T.num.copy(fontSize = 24.sp, lineHeight = 26.sp), color = Color.White)
+                }
+                Ctl(if (t.paused) Ic.Play else Ic.Pause, 44.dp, false, true) { TimerEngine.toggle(ctx) }
+                Spacer(Modifier.width(10.dp))
+                Ctl(Ic.Stop, 44.dp, false, true) { TimerEngine.stop(ctx) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimerChip(text: String, accent: Color, modifier: Modifier, filled: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier.height(44.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (filled) accent else Color.White.copy(alpha = 0.09f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = T.small.copy(fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(700)), color = if (filled) Color(0xFF1C1206) else Color.White)
     }
 }
