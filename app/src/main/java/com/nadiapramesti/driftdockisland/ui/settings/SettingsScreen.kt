@@ -1,0 +1,181 @@
+package com.nadiapramesti.driftdockisland.ui.settings
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nadiapramesti.driftdockisland.BuildConfigLite
+import com.nadiapramesti.driftdockisland.data.DEFAULT_ACCENT
+import com.nadiapramesti.driftdockisland.data.Prefs
+import com.nadiapramesti.driftdockisland.ui.components.Eyebrow
+import com.nadiapramesti.driftdockisland.ui.components.GhostButton
+import com.nadiapramesti.driftdockisland.ui.components.Panel
+import com.nadiapramesti.driftdockisland.ui.components.press
+import com.nadiapramesti.driftdockisland.ui.theme.Ic
+import com.nadiapramesti.driftdockisland.ui.theme.Ink
+import com.nadiapramesti.driftdockisland.ui.theme.LocalAccent
+import com.nadiapramesti.driftdockisland.ui.theme.T
+
+private val Accents = listOf(
+    Color(0xFFFFA94D), Color(0xFFFF8A3D), Color(0xFFFF6B6B), Color(0xFFFF4FA3),
+    Color(0xFFA78BFA), Color(0xFF60A5FA), Color(0xFF34D399), Color(0xFFD9F99D),
+)
+
+const val PRIVACY_URL = "https://github.com/nadiapramesti/driftdock-island/blob/main/docs/PRIVACY.md"
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
+    val ctx = LocalContext.current
+    val cfg by Prefs.config.collectAsState()
+    val accent = LocalAccent.current
+
+    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(64.dp))
+        GhostButton("Kembali", icon = Ic.Back, height = 40.dp, onClick = onBack)
+        Spacer(Modifier.height(16.dp))
+        Eyebrow("Pengaturan", color = accent)
+        Spacer(Modifier.height(4.dp))
+        Text("Atur pulaumu", style = T.display, color = Ink.Text)
+        Spacer(Modifier.height(20.dp))
+
+        Panel {
+            Text("Warna aksen", style = T.h3, color = Ink.Text)
+            Text("Dipakai di pil, equalizer, timer, dan app ini.", style = T.small, color = Ink.Muted)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Accents.forEach { c ->
+                    val on = c.toArgb() == cfg.accent
+                    Box(
+                        Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(50)).background(c)
+                            .border(if (on) 3.dp else 0.dp, if (on) Ink.Text else Color.Transparent, RoundedCornerShape(50))
+                            .press { Prefs.update { it.copy(accent = c.toArgb()) } },
+                        contentAlignment = Alignment.Center,
+                    ) { if (on) Icon(Ic.Check, null, tint = Ink.OnAccent, modifier = Modifier.size(16.dp)) }
+                }
+            }
+            if (cfg.accent != DEFAULT_ACCENT) {
+                Spacer(Modifier.height(12.dp))
+                GhostButton("Balik ke amber Driftdock", icon = Ic.Reset, height = 44.dp) { Prefs.update { it.copy(accent = DEFAULT_ACCENT) } }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
+            Text("Fitur di pil", style = T.h3, color = Ink.Text)
+            Spacer(Modifier.height(6.dp))
+            Toggle(Ic.Music, "Lagu yang diputar", "Cover, equalizer, kontrol", cfg.featMedia) { v -> Prefs.update { it.copy(featMedia = v) } }
+            Divider()
+            Toggle(Ic.Timer, "Timer & pomodoro", "Hitung mundur live", cfg.featTimer) { v -> Prefs.update { it.copy(featTimer = v) } }
+            Divider()
+            Toggle(Ic.Calendar, "Agenda", "Pengingat 10 menit & pas mulai", cfg.featAgenda) { v -> Prefs.update { it.copy(featAgenda = v) } }
+            Divider()
+            Toggle(Ic.Bolt, "Status cepat", "Volume, charger, baterai, internet, dering", cfg.featStatus) { v -> Prefs.update { it.copy(featStatus = v) } }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
+            Text("Perilaku", style = T.h3, color = Ink.Text)
+            Spacer(Modifier.height(6.dp))
+            Toggle(Ic.Layers, "Sembunyi pas fullscreen", "Game & video layar penuh nggak ketutupan", cfg.hideFullscreen) { v -> Prefs.update { it.copy(hideFullscreen = v) } }
+            Divider()
+            Toggle(Ic.Power, "Nyala otomatis", "Pas HP baru dinyalain / restart", cfg.startOnBoot) { v -> Prefs.update { it.copy(startOnBoot = v) } }
+            Divider()
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                GhostButton("Atur posisi & ukuran", icon = Ic.Target, modifier = Modifier.fillMaxWidth(), onClick = onCalibrate)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.Shield, null, tint = accent, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Privasi", style = T.h3, color = Ink.Text)
+                    Text("Tanpa akun, tanpa iklan, tanpa pelacakan. Semua data cuma di HP ini.", style = T.small, color = Ink.Muted)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            GhostButton("Baca kebijakan privasi", icon = Ic.Open, modifier = Modifier.fillMaxWidth()) {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Driftdock Island ${BuildConfigLite.versionName(ctx)} · dibuat oleh Nadia Pramesti",
+            style = T.small.copy(fontSize = 12.sp), color = Ink.Faint,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(color = Ink.Line, thickness = 1.dp)
+
+@Composable
+private fun Toggle(icon: ImageVector, title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().press { onChange(!value) }.padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (value) LocalAccent.current else Ink.Faint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = T.small.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(600)), color = Ink.Text)
+            Text(sub, style = T.small.copy(fontSize = 12.5.sp), color = Ink.Muted)
+        }
+        Spacer(Modifier.width(10.dp))
+        PillSwitch(value)
+    }
+}
+
+/** Our own switch: a tiny island that slides. */
+@Composable
+private fun PillSwitch(on: Boolean) {
+    val accent = LocalAccent.current
+    val x by animateDpAsState(if (on) 22.dp else 0.dp, spring(0.7f, 600f), label = "sw")
+    Box(
+        Modifier.width(50.dp).height(28.dp).clip(RoundedCornerShape(50))
+            .background(if (on) accent else Ink.Surface2)
+            .border(1.dp, if (on) Color.Transparent else Ink.Line, RoundedCornerShape(50))
+            .padding(3.dp),
+    ) {
+        Box(Modifier.offset(x = x).size(22.dp).clip(RoundedCornerShape(50)).background(if (on) Ink.OnAccent else Ink.Muted))
+    }
+}
+

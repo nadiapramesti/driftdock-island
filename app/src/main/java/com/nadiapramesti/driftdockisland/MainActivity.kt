@@ -39,6 +39,7 @@ import com.nadiapramesti.driftdockisland.ui.agenda.AgendaScreen
 import com.nadiapramesti.driftdockisland.ui.calibrate.CalibrateScreen
 import com.nadiapramesti.driftdockisland.ui.home.HomeScreen
 import com.nadiapramesti.driftdockisland.ui.onboarding.OnboardingScreen
+import com.nadiapramesti.driftdockisland.ui.settings.SettingsScreen
 import com.nadiapramesti.driftdockisland.ui.theme.DriftTheme
 import com.nadiapramesti.driftdockisland.ui.theme.Ink
 import com.nadiapramesti.driftdockisland.ui.theme.LocalAccent
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_HOME = "home"
         const val SCREEN_CALIBRATE = "calibrate"
         const val SCREEN_AGENDA = "agenda"
+        const val SCREEN_SETTINGS = "settings"
     }
 }
 
@@ -101,7 +103,7 @@ private fun Root(request: MutableStateFlow<String?>) {
             request.value = null
         }
     }
-    BackHandler(enabled = (screen == MainActivity.SCREEN_CALIBRATE && cfg.onboarded) || screen == MainActivity.SCREEN_AGENDA) {
+    BackHandler(enabled = (screen == MainActivity.SCREEN_CALIBRATE && cfg.onboarded) || screen == MainActivity.SCREEN_AGENDA || screen == MainActivity.SCREEN_SETTINGS) {
         screen = MainActivity.SCREEN_HOME
     }
 
@@ -133,9 +135,14 @@ private fun Root(request: MutableStateFlow<String?>) {
                     screen = MainActivity.SCREEN_HOME
                 })
                 MainActivity.SCREEN_AGENDA -> AgendaScreen(onBack = { screen = MainActivity.SCREEN_HOME })
+                MainActivity.SCREEN_SETTINGS -> SettingsScreen(
+                    onBack = { screen = MainActivity.SCREEN_HOME },
+                    onCalibrate = { screen = MainActivity.SCREEN_CALIBRATE },
+                )
                 else -> HomeScreen(
                     onCalibrate = { screen = MainActivity.SCREEN_CALIBRATE },
                     onAgenda = { screen = MainActivity.SCREEN_AGENDA },
+                    onSettings = { screen = MainActivity.SCREEN_SETTINGS },
                 )
             }
         }

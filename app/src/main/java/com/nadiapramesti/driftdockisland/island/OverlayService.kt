@@ -52,6 +52,8 @@ class OverlayService : Service() {
     private val anchor = MutableStateFlow<Anchor?>(null)
     private val landscape = MutableStateFlow(false)
     private var status: StatusWatcher? = null
+    private var probe: View? = null
+    private val fullscreen = MutableStateFlow(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,6 +71,7 @@ class OverlayService : Service() {
         attach()
         IslandBus.running.value = true
         status = StatusWatcher(this).also { it.start() }
+        attachProbe()
 
         scope.launch {
             IslandBus.flashRequests.collectLatest { (f, ms) ->
@@ -78,7 +81,9 @@ class OverlayService : Service() {
             }
         }
         scope.launch {
-            combine(landscape, IslandBus.calibrating) { land, cal -> land && !cal }.collect { hide ->
+            combine(landscape, fullscreen, IslandBus.calibrating, Prefs.config) { land, full, cal, cfg ->
+                !cal && (land || (full && cfg.hideFullscreen))
+            }.collect { hide ->
                 root?.visibility = if (hide) View.GONE else View.VISIBLE
                 if (hide) IslandBus.expanded.value = false
             }
@@ -164,6 +169,32 @@ class OverlayService : Service() {
         lp = params
     }
 
+    /**
+     * A 1px invisible, untouchable window that is laid out *inside* the system bars.
+     * When another app goes fullscreen the status bar disappears, the probe slides to y=0,
+     * and we know to hide. No accessibility service needed.
+     */
+    @Suppress("DEPRECATION")
+    private fun attachProbe() {
+        val v = View(this)
+        val p = WindowManager.LayoutParams(
+            1, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSPARENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            alpha = 0f
+            title = "DriftdockIslandProbe"
+        }
+        val loc = IntArray(2)
+        v.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            view.getLocationOnScreen(loc)
+            fullscreen.value = loc[1] <= 0
+        }
+        if (runCatching { wm.addView(v, p) }.isSuccess) probe = v
+    }
+
     private fun applyWindow(r: IntRect) {
         val v = root ?: return
         val p = lp ?: return
@@ -208,6 +239,8 @@ class OverlayService : Service() {
     override fun onDestroy() {
         scope.cancel()
         status?.stop()
+        probe?.let { runCatching { wm.removeViewImmediate(it) } }
+        probe = null
         root?.let { runCatching { wm.removeViewImmediate(it) } }
         root = null
         owner.stop()

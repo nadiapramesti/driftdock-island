@@ -62,7 +62,7 @@ import com.nadiapramesti.driftdockisland.ui.theme.LocalAccent
 import com.nadiapramesti.driftdockisland.ui.theme.T
 
 @Composable
-fun HomeScreen(onCalibrate: () -> Unit, onAgenda: () -> Unit) {
+fun HomeScreen(onCalibrate: () -> Unit, onAgenda: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val running by IslandBus.running.collectAsState()
     val perms by Perms.state.collectAsState()
@@ -74,8 +74,11 @@ fun HomeScreen(onCalibrate: () -> Unit, onAgenda: () -> Unit) {
         ) {
             // leave the very top free: the real island lives there
             Spacer(Modifier.height(64.dp))
-            Eyebrow("Driftdock Island", color = accent)
-            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow("Driftdock Island", color = accent, modifier = Modifier.weight(1f))
+                GhostButton("Pengaturan", icon = Ic.Gear, height = 40.dp, onClick = onSettings)
+            }
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (running) "Pulau nyala" else "Pulau mati", style = T.display, color = Ink.Text)
                 Spacer(Modifier.weight(1f))

@@ -15,7 +15,7 @@ Tiap push ke `main` otomatis di-build oleh GitHub Actions.
 
 1. Buka tab **Actions** → klik run paling atas yang centang hijau.
 2. Scroll ke **Artifacts** → download `DriftdockIsland-APK-…` (zip) → ekstrak → pasang `.apk`-nya di HP.
-3. `DriftdockIsland-AAB-…` itu buat upload ke Play Console (perlu upload key, lihat `docs/PLAY_STORE.md` nanti).
+3. `DriftdockIsland-AAB-…` itu buat upload ke Play Console (perlu upload key, lihat `docs/PLAY_STORE.md`).
 
 APK debug ditandatangani pakai `app/debug.keystore` yang sama tiap build, jadi update tinggal pasang di atas versi lama.
 
@@ -26,7 +26,7 @@ APK debug ditandatangani pakai `app/debug.keystore` yang sama tiap build, jadi u
 3. ✅ Timer & pomodoro
 4. ✅ Status cepat
 5. ✅ Agenda
-6. ⏳ Pengaturan + persiapan Play Store
+6. ✅ Pengaturan + persiapan Play Store (lihat `docs/PLAY_STORE.md`)
 
 ---
 Dibuat oleh Nadia Pramesti, dibantu Claude (Anthropic) sebagai pair-programmer.
