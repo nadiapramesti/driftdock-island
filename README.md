@@ -11,7 +11,9 @@ Kotlin + Jetpack Compose · minSdk 26 · tanpa akun, tanpa tracking, semua data 
 
 ## Download APK
 
-Tiap push ke `main` otomatis di-build oleh GitHub Actions.
+**Paling gampang (bisa dari HP):** buka https://github.com/nadiapramesti/driftdock-island/releases/latest → download **DriftdockIsland.apk** → pasang.
+
+Tiap push ke `main` otomatis di-build oleh GitHub Actions dan jadi Release baru. Alternatif (butuh login, dari laptop):
 
 1. Buka tab **Actions** → klik run paling atas yang centang hijau.
 2. Scroll ke **Artifacts** → download `DriftdockIsland-APK-…` (zip) → ekstrak → pasang `.apk`-nya di HP.
