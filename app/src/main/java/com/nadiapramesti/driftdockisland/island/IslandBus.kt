@@ -1,6 +1,7 @@
 package com.nadiapramesti.driftdockisland.island
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,8 @@ data class Flash(
     /** 0..1 progress bar (volume, battery). */
     val bar: Float? = null,
     val tone: Tone = Tone.Neutral,
+    /** Custom circle colour (agenda kinds). Overrides [tone]. */
+    val tint: Color? = null,
     val key: Long = System.nanoTime(),
 )
 

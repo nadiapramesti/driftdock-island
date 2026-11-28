@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nadiapramesti.driftdockisland.agenda.Agenda
+import com.nadiapramesti.driftdockisland.agenda.inWords
 import com.nadiapramesti.driftdockisland.data.Prefs
 import com.nadiapramesti.driftdockisland.island.Cover
 import com.nadiapramesti.driftdockisland.island.Equalizer
@@ -59,7 +62,7 @@ import com.nadiapramesti.driftdockisland.ui.theme.LocalAccent
 import com.nadiapramesti.driftdockisland.ui.theme.T
 
 @Composable
-fun HomeScreen(onCalibrate: () -> Unit) {
+fun HomeScreen(onCalibrate: () -> Unit, onAgenda: () -> Unit) {
     val ctx = LocalContext.current
     val running by IslandBus.running.collectAsState()
     val perms by Perms.state.collectAsState()
@@ -91,6 +94,8 @@ fun HomeScreen(onCalibrate: () -> Unit) {
             NowPlayingCard(perms.listener)
             Spacer(Modifier.height(12.dp))
             TimerCard()
+            Spacer(Modifier.height(12.dp))
+            AgendaCard(onAgenda)
             Spacer(Modifier.height(12.dp))
 
             Panel {
@@ -263,5 +268,34 @@ private fun TimerCard() {
                 GhostButton("Stop", icon = Ic.Stop, tint = Ink.Warn, modifier = Modifier.weight(1f)) { TimerEngine.stop(ctx) }
             }
         }
+    }
+}
+
+@Composable
+private fun AgendaCard(onOpen: () -> Unit) {
+    val events by Agenda.events.collectAsState()
+    val list = remember(events) { Agenda.upcoming(3) }
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(Ic.Calendar)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Agenda", style = T.h3, color = Ink.Text)
+                Text("Diingetin 10 menit sebelum & pas mulai.", style = T.small, color = Ink.Muted)
+            }
+        }
+        if (list.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            list.forEach { u ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(u.event.kind.color))
+                    Spacer(Modifier.width(10.dp))
+                    Text(u.event.title, style = T.small.copy(fontSize = 14.5.sp), color = Ink.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(inWords(u.at), style = T.small, color = Ink.Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GhostButton(if (list.isEmpty()) "Tambah agenda" else "Buka kalender", icon = if (list.isEmpty()) Ic.Plus else Ic.Calendar, modifier = Modifier.fillMaxWidth(), onClick = onOpen)
     }
 }

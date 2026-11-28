@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.nadiapramesti.driftdockisland.agenda.Agenda
+import com.nadiapramesti.driftdockisland.agenda.inWords
 import com.nadiapramesti.driftdockisland.data.Prefs
 import com.nadiapramesti.driftdockisland.media.MediaHub
 import com.nadiapramesti.driftdockisland.media.MediaListener
@@ -147,7 +149,11 @@ fun IslandOverlay(
     }
     val showMedia = cfg.featMedia
     val showTimer = cfg.featTimer
-    val panelH = geo.h + (12 + (if (showMedia) MEDIA_H + 12 else 0) + (if (showTimer) TIMER_H + 12 else 0) + 46 + 16) * d
+    val showAgenda = cfg.featAgenda
+    val panelH = geo.h + (
+        12 + (if (showMedia) MEDIA_H + 12 else 0) + (if (showTimer) TIMER_H + 12 else 0) +
+            (if (showAgenda) AGENDA_H + 12 else 0) + 46 + 16
+        ) * d
     fun sizeOf(m: Mode): Pair<Float, Float> = when (m) {
         Mode.Idle -> geo.idleW to geo.h
         is Mode.Live -> geo.compactW to geo.h
@@ -230,7 +236,7 @@ fun IslandOverlay(
                             is Mode.Live -> if (m.kind == LiveKind.Timer) LiveTimer(timer, accent, idleHDp) else LiveMusic(now, accent, idleHDp)
                             is Mode.Pop -> FlashContent(m.f, accent, idleHDp)
                             Mode.Panel -> PanelContent(
-                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer,
+                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer, showAgenda,
                                 onOpenApp = { onOpenApp(false) }, onCalibrate = onCalibrate,
                             )
                         }
@@ -253,7 +259,7 @@ private fun CalibrateMarks(accent: Color) {
 /** Short "something happened" layout. Top band stays empty for the camera, content sits underneath. */
 @Composable
 fun FlashContent(f: Flash, accent: Color, cameraBand: Dp) {
-    val toneColor = when (f.tone) {
+    val toneColor = f.tint ?: when (f.tone) {
         Tone.Neutral -> Color.White.copy(alpha = 0.12f)
         Tone.Accent -> accent
         Tone.Good -> Ink.Good
@@ -275,7 +281,7 @@ fun FlashContent(f: Flash, accent: Color, cameraBand: Dp) {
                 Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(toneColor),
                 contentAlignment = Alignment.Center,
             ) {
-                val iconTint = if (f.tone == Tone.Neutral) Color.White else Color(0xFF130D06)
+                val iconTint = if (f.tone == Tone.Neutral && f.tint == null) Color.White else Color(0xFF130D06)
                 Icon(f.icon, null, tint = iconTint, modifier = Modifier.size(19.dp))
             }
         }
@@ -321,6 +327,7 @@ private fun PanelContent(
     listenerOn: Boolean,
     showTimer: Boolean,
     timer: TimerState?,
+    showAgenda: Boolean,
     onOpenApp: () -> Unit,
     onCalibrate: () -> Unit,
 ) {
@@ -348,6 +355,10 @@ private fun PanelContent(
         }
         if (showTimer) {
             TimerSection(timer, accent)
+            Spacer(Modifier.height(12.dp))
+        }
+        if (showAgenda) {
+            AgendaSection()
             Spacer(Modifier.height(12.dp))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -591,5 +602,32 @@ private fun TimerChip(text: String, accent: Color, modifier: Modifier, filled: B
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = T.small.copy(fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(700)), color = if (filled) Color(0xFF1C1206) else Color.White)
+    }
+}
+
+const val AGENDA_H = 44
+
+@Composable
+private fun AgendaSection() {
+    val events by Agenda.events.collectAsState()
+    val next = remember(events) {
+        Agenda.upcoming(1).firstOrNull()?.takeIf { java.time.Duration.between(java.time.LocalDateTime.now(), it.at).toHours() < 24 }
+    }
+    Row(
+        Modifier.fillMaxWidth().height(AGENDA_H.dp).padding(horizontal = 14.dp)
+            .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (next == null) {
+            Icon(Ic.Calendar, null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Nggak ada agenda 24 jam ke depan", style = T.small.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.5f))
+        } else {
+            Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(next.event.kind.color))
+            Spacer(Modifier.width(10.dp))
+            Text(next.event.title, style = T.small.copy(fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Text(inWords(next.at), style = T.small.copy(fontSize = 12.5.sp), color = Color.White.copy(alpha = 0.55f))
+        }
     }
 }

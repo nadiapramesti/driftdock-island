@@ -63,6 +63,15 @@
             android:exported="false" />
 
         <receiver
+            android:name=".agenda.AgendaReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".system.BootReceiver"
             android:exported="true">
             <intent-filter>

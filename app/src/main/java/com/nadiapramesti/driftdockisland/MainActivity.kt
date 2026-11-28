@@ -35,6 +35,7 @@ import com.nadiapramesti.driftdockisland.island.IslandBus
 import com.nadiapramesti.driftdockisland.island.OverlayService
 import com.nadiapramesti.driftdockisland.media.MediaListener
 import com.nadiapramesti.driftdockisland.system.Perms
+import com.nadiapramesti.driftdockisland.ui.agenda.AgendaScreen
 import com.nadiapramesti.driftdockisland.ui.calibrate.CalibrateScreen
 import com.nadiapramesti.driftdockisland.ui.home.HomeScreen
 import com.nadiapramesti.driftdockisland.ui.onboarding.OnboardingScreen
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_ONBOARD = "onboard"
         const val SCREEN_HOME = "home"
         const val SCREEN_CALIBRATE = "calibrate"
+        const val SCREEN_AGENDA = "agenda"
     }
 }
 
@@ -99,7 +101,9 @@ private fun Root(request: MutableStateFlow<String?>) {
             request.value = null
         }
     }
-    BackHandler(enabled = screen == MainActivity.SCREEN_CALIBRATE && cfg.onboarded) { screen = MainActivity.SCREEN_HOME }
+    BackHandler(enabled = (screen == MainActivity.SCREEN_CALIBRATE && cfg.onboarded) || screen == MainActivity.SCREEN_AGENDA) {
+        screen = MainActivity.SCREEN_HOME
+    }
 
     Box(
         Modifier
@@ -128,7 +132,11 @@ private fun Root(request: MutableStateFlow<String?>) {
                     Prefs.update { it.copy(onboarded = true) }
                     screen = MainActivity.SCREEN_HOME
                 })
-                else -> HomeScreen(onCalibrate = { screen = MainActivity.SCREEN_CALIBRATE })
+                MainActivity.SCREEN_AGENDA -> AgendaScreen(onBack = { screen = MainActivity.SCREEN_HOME })
+                else -> HomeScreen(
+                    onCalibrate = { screen = MainActivity.SCREEN_CALIBRATE },
+                    onAgenda = { screen = MainActivity.SCREEN_AGENDA },
+                )
             }
         }
     }
