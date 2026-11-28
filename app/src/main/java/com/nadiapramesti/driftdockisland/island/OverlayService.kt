@@ -83,6 +83,7 @@ class OverlayService : Service() {
             combine(landscape, fullscreen, IslandBus.calibrating, Prefs.config) { land, full, cal, cfg ->
                 !cal && (land || (full && cfg.hideFullscreen))
             }.collect { hide ->
+                IslandBus.hidden.value = hide
                 root?.visibility = if (hide) View.GONE else View.VISIBLE
                 if (hide) IslandBus.expanded.value = false
             }
@@ -187,9 +188,13 @@ class OverlayService : Service() {
             title = "DriftdockIslandProbe"
         }
         val loc = IntArray(2)
+        var probeWorks = false
         v.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
             view.getLocationOnScreen(loc)
-            fullscreen.value = loc[1] <= 0
+            // Some phones never push overlay windows below the status bar. Then y is always 0 and
+            // the probe can't tell anything -> only trust it after we've seen it sit below the bar once.
+            if (loc[1] > 0) probeWorks = true
+            fullscreen.value = probeWorks && loc[1] <= 0
         }
         if (runCatching { wm.addView(v, p) }.isSuccess) probe = v
     }
@@ -246,6 +251,7 @@ class OverlayService : Service() {
         root = null
         owner.stop()
         IslandBus.running.value = false
+        IslandBus.hidden.value = false
         IslandBus.expanded.value = false
         IslandBus.flash.value = null
         super.onDestroy()

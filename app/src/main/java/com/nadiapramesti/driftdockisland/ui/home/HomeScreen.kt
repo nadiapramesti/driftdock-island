@@ -65,6 +65,7 @@ import com.nadiapramesti.driftdockisland.ui.theme.T
 fun HomeScreen(onCalibrate: () -> Unit, onAgenda: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val running by IslandBus.running.collectAsState()
+    val hidden by IslandBus.hidden.collectAsState()
     val perms by Perms.state.collectAsState()
     val accent = LocalAccent.current
 
@@ -86,9 +87,12 @@ fun HomeScreen(onCalibrate: () -> Unit, onAgenda: () -> Unit, onSettings: () -> 
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                if (running) "Tap pil di kamera buat buka panel, tahan buat buka app-nya."
-                else "Nyalain biar pil nempel di kamera depan, di atas semua app.",
-                style = T.body, color = Ink.Muted,
+                when {
+                    running && hidden -> "Pil lagi disembunyiin (layar miring / app fullscreen). Bisa dimatiin di Pengaturan → Sembunyi pas fullscreen."
+                    running -> "Tap pil di kamera buat buka panel, tahan buat buka app-nya."
+                    else -> "Nyalain biar pil nempel di kamera depan, di atas semua app."
+                },
+                style = T.body, color = if (running && hidden) LocalAccent.current else Ink.Muted,
             )
             Spacer(Modifier.height(20.dp))
             PhoneStage { IslandDemo(DemoFlashes) }

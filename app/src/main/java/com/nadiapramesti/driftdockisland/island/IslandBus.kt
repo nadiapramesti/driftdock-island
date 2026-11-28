@@ -30,6 +30,8 @@ object IslandBus {
     val expanded = MutableStateFlow(false)
     val flash = MutableStateFlow<Flash?>(null)
     val calibrating = MutableStateFlow(false)
+    /** True while the pill is auto-hidden (landscape / fullscreen app). */
+    val hidden = MutableStateFlow(false)
     /** Last time the pill itself received a tap (used by the touch test on the calibration screen). */
     val lastTap = MutableStateFlow(0L)
 
