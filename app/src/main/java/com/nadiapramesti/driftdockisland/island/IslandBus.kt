@@ -30,6 +30,8 @@ object IslandBus {
     val expanded = MutableStateFlow(false)
     val flash = MutableStateFlow<Flash?>(null)
     val calibrating = MutableStateFlow(false)
+    /** Last time the pill itself received a tap (used by the touch test on the calibration screen). */
+    val lastTap = MutableStateFlow(0L)
 
     private val requests = MutableSharedFlow<Pair<Flash, Long>>(extraBufferCapacity = 8)
     val flashRequests: SharedFlow<Pair<Flash, Long>> = requests

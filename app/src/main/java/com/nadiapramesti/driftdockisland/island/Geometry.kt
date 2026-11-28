@@ -84,6 +84,10 @@ class PillGeo(private val a: Anchor, c: Config) {
     val top: Float = max(a.cy - h / 2f, 2 * d) + c.offsetYDp * d
     val edge: Float = 10 * d
 
+    /** Fixed horizontal anchor of the overlay window: the panel's centre. Never moves while animating. */
+    val anchorX: Float get() = clamp(cx, panelW / 2f + edge, a.screenW - panelW / 2f - edge)
+    val screenW: Int get() = a.screenW
+
     fun rect(w: Float, hh: Float): androidx.compose.ui.geometry.Rect {
         val center = clamp(cx, w / 2f + edge, a.screenW - w / 2f - edge)
         return androidx.compose.ui.geometry.Rect(center - w / 2f, top, center + w / 2f, top + hh)

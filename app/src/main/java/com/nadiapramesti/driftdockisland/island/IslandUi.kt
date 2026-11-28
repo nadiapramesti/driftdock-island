@@ -82,6 +82,7 @@ import com.nadiapramesti.driftdockisland.ui.theme.T
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -112,6 +113,9 @@ enum class LiveKind { Music, Timer }
 
 val IslandSpring = spring<Rect>(dampingRatio = 0.78f, stiffness = 380f)
 
+/** Overlay window placement: horizontal centre (px), top, width, height. */
+data class WindowBox(val centerX: Float, val top: Int, val width: Int, val height: Int)
+
 private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(right, o.right), max(bottom, o.bottom))
 
 /**
@@ -122,7 +126,7 @@ private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(r
 @Composable
 fun IslandOverlay(
     anchor: Anchor,
-    onWindow: (IntRect) -> Unit,
+    onWindow: (WindowBox) -> Unit,
     onOpenApp: (media: Boolean) -> Unit,
     onCalibrate: () -> Unit,
 ) {
@@ -164,25 +168,17 @@ fun IslandOverlay(
     val target = geo.rect(tw, th)
 
     val anim = remember { Animatable(target, Rect.VectorConverter) }
-    var origin by remember { mutableStateOf(IntOffset.Zero) }
     val padX = 18 * d
     val padTop = 6 * d
-    val padBottom = 26 * d
+    val padBottom = 34 * d
+    val winTop = floor(geo.top - padTop)
+    val ax = geo.anchorX
+    // The window stays centred on [ax] with a fixed top; only its size changes.
+    // So nothing has to be re-offset when it resizes -> no sideways jump.
     fun push(r: Rect) {
-        val ir = IntRect(
-            floor(r.left - padX).toInt(), floor(r.top - padTop).toInt(),
-            ceil(r.right + padX).toInt(), ceil(r.bottom + padBottom).toInt(),
-        )
-        origin = ir.topLeft
-        onWindow(ir)
+        val half = max(abs(r.left - ax), abs(r.right - ax)) + padX
+        onWindow(WindowBox(ax, winTop.toInt(), ceil(half * 2).toInt(), ceil(r.bottom + padBottom - winTop).toInt()))
     }
-    LaunchedEffect(target) {
-        push(anim.value.union(target))
-        withFrameNanos { }
-        anim.animateTo(target, IslandSpring)
-        push(target)
-    }
-
     val modeNow by rememberUpdatedState(mode)
     val longPressOpensMedia by rememberUpdatedState(cfg.featMedia && now != null && !(cfg.featTimer && timer != null))
     val r = anim.value
@@ -191,14 +187,17 @@ fun IslandOverlay(
     val shape = RoundedCornerShape((hDp / 2).coerceAtMost(30.dp))
     val idleHDp = with(dens) { geo.h.toDp() }
 
-    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // measured against the window's *real* current width, so pill and window can never disagree
+        val winW = constraints.maxWidth
         Box(
             Modifier
-                .offset { IntOffset((r.left - origin.x).roundToInt(), (r.top - origin.y).roundToInt()) }
-                .size(wDp, hDp + 16.dp) // invisible tap strip under the pill (status bar may eat taps on top)
+                .offset { IntOffset((r.left - ax + winW / 2f).roundToInt(), (r.top - winTop).roundToInt()) }
+                .size(wDp, hDp + 24.dp) // invisible tap strip under the pill (status bar may eat taps on top)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = {
+                            IslandBus.lastTap.value = System.currentTimeMillis()
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             IslandBus.expanded.value = modeNow != Mode.Panel
                         },

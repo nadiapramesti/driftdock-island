@@ -37,6 +37,7 @@ import com.nadiapramesti.driftdockisland.ui.components.GhostButton
 import com.nadiapramesti.driftdockisland.ui.components.Panel
 import com.nadiapramesti.driftdockisland.ui.components.PrimaryButton
 import com.nadiapramesti.driftdockisland.ui.components.RoundButton
+import com.nadiapramesti.driftdockisland.ui.components.StatusTag
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import com.nadiapramesti.driftdockisland.ui.theme.Ink
 import com.nadiapramesti.driftdockisland.ui.theme.LocalAccent
@@ -51,6 +52,9 @@ fun CalibrateScreen(onSaved: () -> Unit) {
     val perms by Perms.state.collectAsState()
     val accent = LocalAccent.current
     val hasCutout = remember { Geometry.detect(ctx).hasCutout }
+    val enteredAt = remember { System.currentTimeMillis() }
+    val lastTap by IslandBus.lastTap.collectAsState()
+    val tapOk = lastTap > enteredAt
 
     DisposableEffect(Unit) {
         IslandBus.calibrating.value = true
@@ -89,6 +93,21 @@ fun CalibrateScreen(onSaved: () -> Unit) {
                 GhostButton("Izinkan overlay dulu", icon = Ic.Open, modifier = Modifier.fillMaxWidth()) { Perms.open(ctx, Perms.overlay(ctx)) }
             }
             Spacer(Modifier.height(22.dp))
+
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tes sentuh", style = T.h3, color = Ink.Text, modifier = Modifier.weight(1f))
+                    StatusTag(tapOk, "kena", "belum")
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (tapOk) "Mantap, tap kamu nyampe ke pil. Posisi ini aman."
+                    else "Tap pil di atas sekali (tepat di pilnya). Kalau nggak getar & status ini nggak berubah, berarti status bar HP kamu “makan” tap-nya — turunin pil pakai “Atas – bawah” 10–20 dp, terus tap lagi.",
+                    style = T.small.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                    color = if (tapOk) Ink.Good else Ink.Muted,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
 
             Panel {
                 Text("Geser halus", style = T.h3, color = Ink.Text)
