@@ -178,7 +178,7 @@ fun IslandOverlay(
     val anim = remember { Animatable(target, Rect.VectorConverter) }
     val padX = 18 * d
     val padTop = 6 * d
-    val padBottom = 34 * d
+    val padBottom = 50 * d
     val winTop = floor(geo.top - padTop)
     val ax = geo.anchorX
     // The window stays centred on [ax] with a fixed top; only its size changes.
@@ -218,7 +218,7 @@ fun IslandOverlay(
         Box(
             Modifier
                 .offset { IntOffset((r.left - winLeft).roundToInt(), (r.top - winTop).roundToInt()) }
-                .size(wDp, hDp + 24.dp) // invisible tap strip under the pill (status bar may eat taps on top)
+                .size(wDp, hDp + 40.dp) // invisible tap strip under the pill: the status bar eats taps on the pill itself on some phones
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = {
