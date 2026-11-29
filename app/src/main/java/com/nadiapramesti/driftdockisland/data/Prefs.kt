@@ -16,6 +16,8 @@ data class Config(
     val offsetYDp: Float = 0f,
     val scale: Float = 1f,
     val accent: Int = DEFAULT_ACCENT,
+    /** 0 = Kaca (glassy, default), 1 = Hitam pekat (solid black, like the Windows notch). */
+    val pillStyle: Int = 0,
     val featMedia: Boolean = true,
     val featTimer: Boolean = true,
     val featAgenda: Boolean = true,
@@ -56,6 +58,7 @@ object Prefs {
             offsetYDp = sp.getFloat("offsetY", d.offsetYDp),
             scale = sp.getFloat("scale", d.scale),
             accent = sp.getInt("accent", d.accent),
+            pillStyle = sp.getInt("pillStyle", d.pillStyle),
             featMedia = sp.getBoolean("featMedia", d.featMedia),
             featTimer = sp.getBoolean("featTimer", d.featTimer),
             featAgenda = sp.getBoolean("featAgenda", d.featAgenda),
@@ -75,6 +78,7 @@ object Prefs {
             .putFloat("offsetY", c.offsetYDp)
             .putFloat("scale", c.scale)
             .putInt("accent", c.accent)
+            .putInt("pillStyle", c.pillStyle)
             .putBoolean("featMedia", c.featMedia)
             .putBoolean("featTimer", c.featTimer)
             .putBoolean("featAgenda", c.featAgenda)

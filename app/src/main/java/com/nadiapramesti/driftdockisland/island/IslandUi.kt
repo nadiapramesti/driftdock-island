@@ -237,9 +237,9 @@ fun IslandOverlay(
             Box(
                 Modifier
                     .size(wDp, hDp)
-                    .shadow(if (mode == Mode.Idle || mode is Mode.Live) 0.dp else 18.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                    .shadow(if (mode == Mode.Idle || mode is Mode.Live) 0.dp else 22.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(shape)
-                    .background(Color.Black)
+                    .pillSurface(cfg.pillStyle, small = mode == Mode.Idle || mode is Mode.Live, shape = shape)
                     .then(if (calibrating) Modifier.border(1.5.dp, accent, shape) else Modifier),
             ) {
                 AnimatedContent(
@@ -655,3 +655,31 @@ private fun AgendaSection() {
         }
     }
 }
+
+/**
+ * The pill's skin. "Kaca": smoky see-through glass with a hairline rim that catches light at the
+ * top and a soft sheen — the idle pill stays almost opaque so the camera hole melts into it.
+ * "Hitam pekat": pure black, same as the Windows notch.
+ */
+fun Modifier.pillSurface(style: Int, small: Boolean, shape: androidx.compose.ui.graphics.Shape): Modifier =
+    if (style == 1) {
+        this.background(Color.Black)
+    } else {
+        val top = if (small) 0xF20B0A0E else 0xD914121A
+        val bottom = if (small) 0xFA060508 else 0xE60A090D
+        this
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(top), Color(bottom))))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (small) 0.05f else 0.09f),
+                    0.45f to Color.Transparent,
+                ),
+            )
+            .border(
+                1.dp,
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = if (small) 0.16f else 0.22f), Color.White.copy(alpha = 0.04f)),
+                ),
+                shape,
+            )
+    }

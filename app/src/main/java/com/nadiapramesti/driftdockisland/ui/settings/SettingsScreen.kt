@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.nadiapramesti.driftdockisland.BuildConfigLite
 import com.nadiapramesti.driftdockisland.data.DEFAULT_ACCENT
 import com.nadiapramesti.driftdockisland.data.Prefs
+import com.nadiapramesti.driftdockisland.island.pillSurface
 import com.nadiapramesti.driftdockisland.ui.components.Eyebrow
 import com.nadiapramesti.driftdockisland.ui.components.GhostButton
 import com.nadiapramesti.driftdockisland.ui.components.Panel
@@ -71,6 +72,17 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         Text("Atur pulaumu", style = T.display, color = Ink.Text)
         Spacer(Modifier.height(20.dp))
+
+        Panel {
+            Text("Gaya pil", style = T.h3, color = Ink.Text)
+            Text("Kaca = gelap transparan + kilau tipis. Hitam = pekat kayak notch Windows.", style = T.small, color = Ink.Muted)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StyleOption("Kaca", 0, cfg.pillStyle == 0, Modifier.weight(1f))
+                StyleOption("Hitam pekat", 1, cfg.pillStyle == 1, Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
 
         Panel {
             Text("Warna aksen", style = T.h3, color = Ink.Text)
@@ -179,3 +191,25 @@ private fun PillSwitch(on: Boolean) {
     }
 }
 
+
+@Composable
+private fun StyleOption(label: String, style: Int, selected: Boolean, modifier: Modifier) {
+    val accent = LocalAccent.current
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF3A3346), Color(0xFF1A1720))),
+            )
+            .border(if (selected) 2.dp else 1.dp, if (selected) accent else Ink.Line, RoundedCornerShape(20.dp))
+            .press { Prefs.update { it.copy(pillStyle = style) } }
+            .padding(vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val shape = RoundedCornerShape(50)
+        Box(Modifier.width(92.dp).height(30.dp).clip(shape).then(Modifier.pillSurface(style, small = true, shape = shape)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1B1922)))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(label, style = T.small.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)), color = if (selected) Ink.Text else Ink.Muted)
+    }
+}

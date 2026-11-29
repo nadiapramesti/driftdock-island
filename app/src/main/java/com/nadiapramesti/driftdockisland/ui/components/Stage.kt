@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nadiapramesti.driftdockisland.island.Flash
 import com.nadiapramesti.driftdockisland.island.FlashContent
+import com.nadiapramesti.driftdockisland.island.pillSurface
+import androidx.compose.runtime.collectAsState
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import com.nadiapramesti.driftdockisland.ui.theme.Ink
 import com.nadiapramesti.driftdockisland.ui.theme.LocalAccent
@@ -105,13 +107,13 @@ fun DemoPill(flash: Flash?, maxWidth: Dp = 280.dp) {
     val w by animateDpAsState(if (flash == null) 104.dp else maxWidth, spring(0.78f, 380f), label = "w")
     val hh by animateDpAsState(if (flash == null) h else h + 36.dp, spring(0.78f, 380f), label = "h")
     val shape = RoundedCornerShape((hh / 2).coerceAtMost(30.dp))
+    val style = com.nadiapramesti.driftdockisland.data.Prefs.config.collectAsState().value.pillStyle
     Box(
         Modifier
             .size(w, hh)
             .shadow(if (flash == null) 0.dp else 16.dp, shape, clip = false)
             .clip(shape)
-            .background(Color.Black)
-            .border(1.dp, Color.White.copy(alpha = 0.06f), shape),
+            .pillSurface(style, small = flash == null, shape = shape),
         contentAlignment = Alignment.TopCenter,
     ) {
         // the camera
