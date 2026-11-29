@@ -140,6 +140,8 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
             if (cfg.notifPill) {
                 Divider()
                 Toggle(Ic.Lock, "Tampilkan isi pesan", "Mati = cuma nama pengirim (lebih privat)", cfg.notifContent) { v -> Prefs.update { it.copy(notifContent = v) } }
+                Spacer(Modifier.height(8.dp))
+                NoDoubleTip()
             }
             Divider()
             Toggle(Ic.Download, "Progress download", "Download / upload nampil di pil + cincin", cfg.progressPill) { v -> Prefs.update { it.copy(progressPill = v) } }
@@ -254,5 +256,65 @@ private fun Segment(label: String, selected: Boolean, modifier: Modifier, onClic
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = T.small.copy(fontSize = 13.5.sp), color = if (selected) Ink.Text else Ink.Muted)
+    }
+}
+
+/** Known chatty apps; only the installed ones get a button. */
+private val ChatApps = listOf(
+    "com.whatsapp" to "WhatsApp",
+    "com.whatsapp.w4b" to "WA Business",
+    "com.instagram.android" to "Instagram",
+    "org.telegram.messenger" to "Telegram",
+    "com.zhiliaoapp.musically" to "TikTok",
+    "com.ss.android.ugc.trill" to "TikTok",
+    "com.google.android.gm" to "Gmail",
+    "com.discord" to "Discord",
+    "jp.naver.line.android" to "LINE",
+    "com.shopee.id" to "Shopee",
+)
+
+/** Pill + the phone's own pop-up = double. Show how to turn the phone's pop-up off per app. */
+@Composable
+private fun NoDoubleTip() {
+    val ctx = LocalContext.current
+    val accent = LocalAccent.current
+    val installed = androidx.compose.runtime.remember {
+        ChatApps.filter { (pkg, _) -> runCatching { ctx.packageManager.getApplicationInfo(pkg, 0) }.isSuccess }
+            .distinctBy { it.second }
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(accent.copy(alpha = 0.08f))
+            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+            .padding(14.dp),
+    ) {
+        Text("Notif jadi dobel?", style = T.h3.copy(fontSize = 15.sp), color = accent)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Pop-up bawaan HP nggak bisa disembunyiin app lain. Matiin “Banner / Notifikasi mengambang / Pop-up” di app yang sering kirim notif — notifnya tetap masuk ke panel, yang muncul cuma pil.",
+            style = T.small.copy(fontSize = 13.sp, lineHeight = 18.sp), color = Ink.Text,
+        )
+        Spacer(Modifier.height(10.dp))
+        installed.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (pkg, name) ->
+                    GhostButton(name, icon = Ic.Open, height = 44.dp, modifier = Modifier.weight(1f)) {
+                        com.nadiapramesti.driftdockisland.system.Perms.open(
+                            ctx,
+                            listOf(
+                                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg),
+                                Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")),
+                            ),
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        GhostButton("Setelan notifikasi HP", icon = Ic.Bell, height = 44.dp, modifier = Modifier.fillMaxWidth()) {
+            com.nadiapramesti.driftdockisland.system.Perms.open(ctx, listOf(Intent(android.provider.Settings.ACTION_SETTINGS)))
+        }
     }
 }
