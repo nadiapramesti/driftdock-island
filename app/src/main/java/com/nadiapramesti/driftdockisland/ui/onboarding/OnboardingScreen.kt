@@ -299,11 +299,11 @@ private fun copyFor(step: Step): StepCopy = when (step) {
         listOf(Flash("Timer selesai", "15 menit udah lewat", Ic.Timer, tone = Tone.Accent, key = 21)),
     )
     Step.Listener -> StepCopy(
-        "Lagu yang diputar",
-        "Biar pil bisa nunjukin judul, artis & cover dari Spotify, YouTube Music, YouTube, dll — plus tombol play/pause.",
+        "Lagu & notifikasi",
+        "Biar pil bisa nunjukin lagu (judul, artis, cover + kontrol), chat yang masuk, edge lighting, dan progress download.",
         listOf(
-            Ic.Music to "Yang dibaca cuma info pemutar musik yang lagi aktif.",
-            Ic.Shield to "Isi notifikasi lain nggak disimpan dan nggak dikirim ke mana-mana. Tanpa akun, tanpa internet.",
+            Ic.Music to "Dipakai buat lagu yang diputar, notifikasi di pil, dan progress download.",
+            Ic.Shield to "Isi notifikasi cuma tampil sebentar di pil — nggak disimpan, nggak dikirim. Tanpa akun, tanpa internet.",
         ),
         listOf(DemoFlashes[0]),
     )

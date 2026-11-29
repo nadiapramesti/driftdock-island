@@ -21,10 +21,21 @@ data class Flash(
     val tone: Tone = Tone.Neutral,
     /** Custom circle colour (agenda kinds). Overrides [tone]. */
     val tint: Color? = null,
+    /** Tapping the pill while this flash shows opens this (e.g. the chat that just arrived). */
+    val tap: android.app.PendingIntent? = null,
     val key: Long = System.nanoTime(),
 )
 
 data class BatteryInfo(val pct: Int, val charging: Boolean)
+
+/** A running download/upload taken from another app's progress notification. */
+data class ProgressInfo(val key: String, val pkg: String, val title: String, val pct: Int, val icon: Bitmap?)
+
+/** Full-screen one-shot effects. */
+sealed interface Fx {
+    data class Charge(val pct: Int) : Fx
+    data class Edge(val color: Color) : Fx
+}
 
 /** In-process state shared by the overlay, the notification listener and the app screens. */
 object IslandBus {
@@ -35,6 +46,13 @@ object IslandBus {
     /** True while the pill is auto-hidden (landscape / fullscreen app). */
     val hidden = MutableStateFlow(false)
     val battery = MutableStateFlow<BatteryInfo?>(null)
+    val progress = MutableStateFlow<ProgressInfo?>(null)
+
+    private val fxRequests = MutableSharedFlow<Fx>(extraBufferCapacity = 4)
+    val fx: SharedFlow<Fx> = fxRequests
+    fun fx(e: Fx) {
+        fxRequests.tryEmit(e)
+    }
     /** Last time the pill itself received a tap (used by the touch test on the calibration screen). */
     val lastTap = MutableStateFlow(0L)
 

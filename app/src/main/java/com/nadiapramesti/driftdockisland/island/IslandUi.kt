@@ -113,7 +113,7 @@ sealed interface Mode {
     }
 }
 
-enum class LiveKind { Music, Timer }
+enum class LiveKind { Music, Timer, Progress }
 
 val IslandSpring = spring<Rect>(dampingRatio = 0.78f, stiffness = 380f)
 
@@ -152,6 +152,7 @@ fun IslandOverlay(
     role: Role,
     onWindow: (IntRect) -> Unit,
     onBigWanted: (Boolean) -> Unit,
+    onOpenIntent: (android.app.PendingIntent) -> Boolean,
     onOpenApp: (media: Boolean) -> Unit,
     onCalibrate: () -> Unit,
 ) {
@@ -162,6 +163,7 @@ fun IslandOverlay(
     val expanded by IslandBus.expanded.collectAsState()
     val flash by IslandBus.flash.collectAsState()
     val calibrating by IslandBus.calibrating.collectAsState()
+    val progress by IslandBus.progress.collectAsState()
     val accent = Color(cfg.accent)
     val haptics = LocalHapticFeedback.current
     val dens = LocalDensity.current
@@ -171,6 +173,7 @@ fun IslandOverlay(
     val f = flash
     val smallMode: Mode = when {
         cfg.featTimer && timer != null -> Mode.Live(LiveKind.Timer)
+        cfg.progressPill && progress != null -> Mode.Live(LiveKind.Progress)
         cfg.featMedia && now?.playing == true -> Mode.Live(LiveKind.Music)
         else -> Mode.Idle
     }
@@ -265,6 +268,11 @@ fun IslandOverlay(
                         onTap = {
                             IslandBus.lastTap.value = System.currentTimeMillis()
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val pi = (modeNow as? Mode.Pop)?.f?.tap
+                            if (pi != null && onOpenIntent(pi)) {
+                                IslandBus.flash.value = null
+                                return@detectTapGestures
+                            }
                             IslandBus.expanded.value = modeNow != Mode.Panel
                         },
                         onLongPress = {
@@ -298,7 +306,11 @@ fun IslandOverlay(
                     Box(Modifier.requiredSize(with(dens) { cw.toDp() }, with(dens) { ch.toDp() })) {
                         when (m) {
                             Mode.Idle -> if (calibrating) CalibrateMarks(accent) else Unit
-                            is Mode.Live -> if (m.kind == LiveKind.Timer) LiveTimer(timer, accent, idleHDp) else LiveMusic(now, accent, idleHDp)
+                            is Mode.Live -> when (m.kind) {
+                                LiveKind.Timer -> LiveTimer(timer, accent, idleHDp)
+                                LiveKind.Progress -> LiveProgress(progress, accent, idleHDp)
+                                LiveKind.Music -> LiveMusic(now, accent, idleHDp)
+                            }
                             is Mode.Pop -> FlashContent(m.f, accent, idleHDp)
                             Mode.Panel -> PanelContent(
                                 accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer, showAgenda,
@@ -307,7 +319,7 @@ fun IslandOverlay(
                         }
                     }
                 }
-                if (resting) CameraRing(geo, r, cfg, timer, now, accent)
+                if (resting) CameraRing(geo, r, cfg, timer, now, if (cfg.progressPill) progress else null, accent)
             }
         }
     }
@@ -780,6 +792,7 @@ private fun CameraRing(
     cfg: com.nadiapramesti.driftdockisland.data.Config,
     timer: TimerState?,
     now: NowPlaying?,
+    prog: ProgressInfo?,
     accent: Color,
 ) {
     if (!geo.hasLens || cfg.ringMode == 2) return
@@ -798,6 +811,7 @@ private fun CameraRing(
     val b = battery
     val pick: Pair<Float, Color>? = when {
         t != null && t.totalMs > 0 -> (1f - timerLeft.toFloat() / t.totalMs) to timerColor(t.kind, accent)
+        auto && prog != null -> (prog.pct / 100f) to accent
         musicOn && now != null -> (musicPos.toFloat() / now.durationMs) to accent
         b != null -> (b.pct / 100f) to when {
             b.charging -> Ink.Good
@@ -820,5 +834,22 @@ private fun CameraRing(
             size = androidx.compose.ui.geometry.Size(rad * 2, rad * 2),
             style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round),
         )
+    }
+}
+
+/** Compact: the downloading app's icon on the left, percent on the right. */
+@Composable
+private fun LiveProgress(p: ProgressInfo?, accent: Color, band: Dp) {
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = ((band - 20.dp) / 2).coerceAtLeast(8.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (p?.icon != null) {
+            Image(p.icon.asImageBitmap(), null, modifier = Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)))
+        } else {
+            Icon(Ic.Download, null, tint = accent, modifier = Modifier.size(17.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Text("${p?.pct ?: 0}%", style = T.num.copy(fontSize = 14.sp, lineHeight = 16.sp), color = accent)
     }
 }

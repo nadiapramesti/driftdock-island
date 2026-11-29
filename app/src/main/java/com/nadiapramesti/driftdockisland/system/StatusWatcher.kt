@@ -60,7 +60,8 @@ class StatusWatcher(private val ctx: Context) {
                 Intent.ACTION_POWER_CONNECTED -> {
                     val pct = battery()?.first ?: lastPct
                     lastCharging = true
-                    pop(Flash("Mengisi daya", icon = Ic.Bolt, value = "$pct%", bar = pct / 100f, tone = Tone.Good, key = K_POWER), 2200)
+                    if (Prefs.current.fxCharge) IslandBus.fx(com.nadiapramesti.driftdockisland.island.Fx.Charge(pct))
+                    else pop(Flash("Mengisi daya", icon = Ic.Bolt, value = "$pct%", bar = pct / 100f, tone = Tone.Good, key = K_POWER), 2200)
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     val pct = battery()?.first ?: lastPct

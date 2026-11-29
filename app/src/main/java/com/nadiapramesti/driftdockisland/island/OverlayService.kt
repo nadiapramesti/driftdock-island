@@ -106,6 +106,7 @@ class OverlayService : Service() {
                 if (hide) IslandBus.expanded.value = false
             }
         }
+        scope.launch { IslandBus.fx.collect { showFx(it) } }
         scope.launch {
             delay(450)
             IslandBus.pop(Flash("Driftdock Island aktif", "Tap pil buat buka panel", Ic.Island, tone = Tone.Accent), 2400)
@@ -164,6 +165,7 @@ class OverlayService : Service() {
                         role = role,
                         onWindow = { r -> applyWindow(role, r) },
                         onBigWanted = ::setBigWanted,
+                        onOpenIntent = { pi -> sendPending(pi) },
                         onOpenApp = { media -> if (!media || !openMediaApp()) openApp(null) },
                         onCalibrate = { IslandBus.expanded.value = false; openApp(MainActivity.SCREEN_CALIBRATE) },
                     )
@@ -229,6 +231,73 @@ class OverlayService : Service() {
         ui.postDelayed(swap!!, 60)
     }
 
+    private var fxView: View? = null
+
+    /** Full-screen, untouchable, 80% opacity (Android lets touches pass through at that level). */
+    @Suppress("DEPRECATION")
+    private fun showFx(e: Fx) {
+        if (hiddenNow) return
+        fxView?.let { runCatching { wm.removeViewImmediate(it) } }
+        fxView = null
+        val accent = androidx.compose.ui.graphics.Color(Prefs.current.accent)
+        val corner = screenCornerDp()
+        val holder = FrameLayout(this)
+        holder.setViewTreeLifecycleOwner(owner)
+        holder.setViewTreeSavedStateRegistryOwner(owner)
+        val remove = {
+            if (fxView === holder) {
+                runCatching { wm.removeViewImmediate(holder) }
+                fxView = null
+            }
+        }
+        holder.addView(
+            ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                setContent {
+                    when (e) {
+                        is Fx.Charge -> ChargeFx(e.pct, accent) { ui.post { remove() } }
+                        is Fx.Edge -> EdgeFx(e.color, corner) { ui.post { remove() } }
+                    }
+                }
+            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            title = "DriftdockIslandFx"
+            alpha = 0.8f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
+        }
+        fxView = holder
+        if (runCatching { wm.addView(holder, p) }.isFailure) fxView = null
+        // safety: never leave a full-screen layer behind
+        ui.postDelayed({ remove() }, 6000)
+    }
+
+    private fun screenCornerDp(): androidx.compose.ui.unit.Dp {
+        val d = resources.displayMetrics.density
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val disp = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            val rc = disp?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)
+            if (rc != null && rc.radius > 0) return androidx.compose.ui.unit.Dp(rc.radius / d)
+        }
+        return androidx.compose.ui.unit.Dp(36f)
+    }
+
     private fun applyVisibility() {
         small?.root?.visibility = if (!hiddenNow && showSmall) View.VISIBLE else View.GONE
         big?.root?.visibility = if (!hiddenNow && showBig) View.VISIBLE else View.GONE
@@ -290,6 +359,17 @@ class OverlayService : Service() {
         runCatching { startActivity(i) }
     }
 
+    private fun sendPending(pi: android.app.PendingIntent): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= 34) {
+            @Suppress("DEPRECATION")
+            val opts = ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            pi.send(opts.toBundle())
+        } else {
+            pi.send()
+        }
+    }.isSuccess
+
     /** Long-press while music is around: jump into the player (Spotify, YT Music, …). */
     private fun openMediaApp(): Boolean {
         val np = MediaHub.now.value ?: return false
@@ -319,6 +399,8 @@ class OverlayService : Service() {
         probe = null
         swap?.let { ui.removeCallbacks(it) }
         listOfNotNull(small, big).forEach { w -> runCatching { wm.removeViewImmediate(w.root) } }
+        fxView?.let { runCatching { wm.removeViewImmediate(it) } }
+        fxView = null
         small = null
         big = null
         owner.stop()

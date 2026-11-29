@@ -120,7 +120,9 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
         Spacer(Modifier.height(12.dp))
 
         Panel {
-            Text("Cincin kamera", style = T.h3, color = Ink.Text)
+            Text("Efek & gestur", style = T.h3, color = Ink.Text)
+            Spacer(Modifier.height(10.dp))
+            Text("Cincin kamera", style = T.small.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(600)), color = Ink.Text)
             Text("Lingkaran tipis di sekeliling lensa: sisa timer, progress lagu, atau baterai.", style = T.small, color = Ink.Muted)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,6 +131,18 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
+            Divider()
+            Toggle(Ic.Bolt, "Animasi ngecas", "Colok charger → efek cairan naik + persen baterai", cfg.fxCharge) { v -> Prefs.update { it.copy(fxCharge = v) } }
+            Divider()
+            Toggle(Ic.Sparkle, "Edge lighting", "Pinggir layar nyala pas ada notifikasi", cfg.fxEdge) { v -> Prefs.update { it.copy(fxEdge = v) } }
+            Divider()
+            Toggle(Ic.Chat, "Notifikasi di pil", "Chat masuk → pil nunjukin app & pengirim, tap buat buka", cfg.notifPill) { v -> Prefs.update { it.copy(notifPill = v) } }
+            if (cfg.notifPill) {
+                Divider()
+                Toggle(Ic.Lock, "Tampilkan isi pesan", "Mati = cuma nama pengirim (lebih privat)", cfg.notifContent) { v -> Prefs.update { it.copy(notifContent = v) } }
+            }
+            Divider()
+            Toggle(Ic.Download, "Progress download", "Download / upload nampil di pil + cincin", cfg.progressPill) { v -> Prefs.update { it.copy(progressPill = v) } }
             Divider()
             Toggle(Ic.Swipe, "Geser buat ganti lagu", "Geser kiri/kanan di bawah pil = lagu berikutnya/sebelumnya", cfg.swipeMusic) { v -> Prefs.update { it.copy(swipeMusic = v) } }
         }
