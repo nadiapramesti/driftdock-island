@@ -42,7 +42,7 @@ Push apa aja / klik **Actions → Build APK & AAB → Run workflow**. Artifact `
 ## 4. App content — jawaban siap tempel
 
 ### Privacy policy
-`https://github.com/nadiapramesti/driftdock-island/blob/main/docs/PRIVACY.md`
+`https://nadiapramesti.github.io/driftdock-island-privacy/`
 
 ### Data safety
 - Does your app collect or share any of the required user data types? → **No**

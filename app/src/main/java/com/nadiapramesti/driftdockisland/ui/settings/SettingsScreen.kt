@@ -57,7 +57,7 @@ private val Accents = listOf(
     Color(0xFFA78BFA), Color(0xFF60A5FA), Color(0xFF34D399), Color(0xFFD9F99D),
 )
 
-const val PRIVACY_URL = "https://github.com/nadiapramesti/driftdock-island/blob/main/docs/PRIVACY.md"
+const val PRIVACY_URL = "https://nadiapramesti.github.io/driftdock-island-privacy/"
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
