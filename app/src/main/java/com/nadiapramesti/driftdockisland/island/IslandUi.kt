@@ -136,6 +136,9 @@ private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(r
  */
 enum class Role { Small, Big }
 
+/** Height of the invisible tap strip under the resting pill. Small on purpose: it blocks the app below. */
+const val TAP_STRIP_DP = 16
+
 /**
  * One of the two island windows.
  *
@@ -202,9 +205,12 @@ fun IslandOverlay(
     val target = rectOf(mode)
 
     // Fixed window for this role: big enough for every shape it will ever draw.
-    val padX = 22 * d
-    val padTop = 6 * d
-    val padBottom = 50 * d
+    // Small window: hug the pill tightly so it never covers buttons of the app underneath.
+    // Only a thin strip under the pill stays tappable (the status bar eats taps on the pill itself).
+    val small = role == Role.Small
+    val padX = (if (small) 4 else 22) * d
+    val padTop = (if (small) 2 else 6) * d
+    val padBottom = (if (small) TAP_STRIP_DP + 2 else 50) * d
     val shapes = if (role == Role.Small) {
         listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)))
     } else {
@@ -243,7 +249,7 @@ fun IslandOverlay(
         Box(
             Modifier
                 .offset { IntOffset((r.left - win.left).roundToInt(), (r.top - win.top).roundToInt()) }
-                .size(wDp, hDp + 40.dp) // invisible tap strip under the pill: the status bar eats taps on the pill itself on some phones
+                .size(wDp, hDp + TAP_STRIP_DP.dp) // thin tap strip under the pill: the status bar eats taps on the pill itself on some phones
                 .pointerInput(Unit) {
                     var total = 0f
                     detectHorizontalDragGestures(
@@ -823,9 +829,11 @@ private fun CameraRing(
     if (pick == null) return
     val frac by androidx.compose.animation.core.animateFloatAsState(pick.first.coerceIn(0f, 1f), tween(700), label = "ring")
     val color = pick.second
+    val rest = geo.rect(geo.idleW, geo.h)
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        val c = androidx.compose.ui.geometry.Offset(geo.lensCx - r.left, geo.lensCy - r.top)
-        val rad = geo.ringR
+        // the resting pill is what the user lined up with the lens, so the ring follows it
+        val c = androidx.compose.ui.geometry.Offset(rest.center.x - r.left, rest.center.y - r.top)
+        val rad = (geo.h / 2f - 4.dp.toPx()).coerceAtLeast(4.dp.toPx())
         val sw = 2.2.dp.toPx()
         drawCircle(Color.White.copy(alpha = 0.10f), rad, c, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
         drawArc(

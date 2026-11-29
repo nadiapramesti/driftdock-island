@@ -102,7 +102,7 @@ fun CalibrateScreen(onSaved: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (tapOk) "Mantap, tap kamu nyampe ke pil. Posisi ini aman."
-                    else "Tap tepat DI BAWAH pil (sejari di bawah kamera). Di banyak HP, status bar “makan” tap yang pas di kamera, jadi area sentuhnya dibikin nyambung ke bawah pil. Masih nggak bisa? Turunin pil pakai “Atas – bawah”, atau buka panel lewat notifikasi “Buka panel” / tile Driftdock di panel cepat.",
+                    else "Tap tepat di pinggir bawah pil. Di banyak HP, status bar “makan” tap yang pas di kamera, jadi area sentuhnya dibikin nyambung ke bawah pil. Masih nggak bisa? Turunin pil pakai “Atas – bawah”, atau buka panel lewat notifikasi “Buka panel” / tile Driftdock di panel cepat.",
                     style = T.small.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
                     color = if (tapOk) Ink.Good else Ink.Muted,
                 )
