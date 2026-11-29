@@ -188,6 +188,14 @@ fun IslandOverlay(
         val w = ceil(half * 2).toInt().coerceAtMost(geo.screenW)
         onWindow(WindowBox(ax, winTop.toInt(), w, ceil(r.bottom + padBottom - winTop).toInt()))
     }
+    // Grow the window to fit both shapes, animate the pill inside it, then shrink to the new shape.
+    LaunchedEffect(target, ax, winTop) {
+        push(anim.value.union(target))
+        withFrameNanos { }
+        anim.animateTo(target, IslandSpring)
+        push(target)
+    }
+
     val modeNow by rememberUpdatedState(mode)
     val longPressOpensMedia by rememberUpdatedState(cfg.featMedia && now != null && !(cfg.featTimer && timer != null))
     val r = anim.value
