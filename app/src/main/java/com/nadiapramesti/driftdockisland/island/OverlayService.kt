@@ -74,7 +74,7 @@ class OverlayService : Service() {
         super.onCreate()
         Prefs.init(this)
         wm = getSystemService(WindowManager::class.java)
-        IslandBus.diag.value = emptyMap()
+        IslandBus.diag.value = IslandBus.diag.value.filterKeys { it.startsWith("musik") }
         IslandBus.diag("layanan", "mulai")
         goForeground()
         if (!Settings.canDrawOverlays(this)) {

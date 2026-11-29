@@ -106,6 +106,7 @@ object MediaHub {
             return
         }
         val c = runCatching { MediaController(ctx.applicationContext, token) }.getOrNull() ?: return
+        IslandBus.diag("musik (notif)", "sesi dari notifikasi ${c.packageName.substringAfterLast('.')}")
         val cb = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
             override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
@@ -123,7 +124,11 @@ object MediaHub {
     fun resync() {
         val m = msm ?: return
         val ctx = appCtx ?: return
-        runCatching { bind(m.getActiveSessions(ComponentName(ctx, MediaListener::class.java))) }
+        runCatching {
+            val list = m.getActiveSessions(ComponentName(ctx, MediaListener::class.java))
+            IslandBus.diag("musik (android)", "${list.size} sesi aktif" + if (list.isNotEmpty()) ": " + list.joinToString { it.packageName.substringAfterLast('.') } else "")
+            bind(list)
+        }
             .onFailure { IslandBus.diag("musik", "DITOLAK: ${it.javaClass.simpleName}") }
     }
 

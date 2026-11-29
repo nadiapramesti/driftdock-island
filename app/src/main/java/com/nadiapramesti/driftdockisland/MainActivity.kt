@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Perms.refresh(this)
         com.nadiapramesti.driftdockisland.media.MediaHub.resync()
+        if (!MediaListener.connected.value) IslandBus.diag("musik", if (Perms.state.value.listener) "izin ada, tapi layanan belum nyambung" else "akses notifikasi MATI")
         if (Perms.state.value.listener && !MediaListener.connected.value) {
             runCatching { NotificationListenerService.requestRebind(ComponentName(this, MediaListener::class.java)) }
         }
