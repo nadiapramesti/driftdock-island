@@ -26,6 +26,8 @@ APK debug ditandatangani pakai `app/debug.keystore` yang sama tiap build, jadi u
 - Cincin kamera (timer / lagu / baterai) · shortcut senter, kamera, getar di panel · geser pil buat ganti lagu
 - Animasi ngecas · edge lighting · notifikasi di pil (tap buat buka) · progress download
 - Widget layar utama (lagu, timer, agenda)
+- Warna ikut cover lagu · slider volume & kecerahan · stopwatch · istirahat mata 20-20-20
+- Telepon masuk di pil (angkat/tolak) · live ojol & navigasi · earbuds tersambung · balas chat dari pil
 
 ## Roadmap
 
