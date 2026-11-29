@@ -34,6 +34,13 @@ class BtWatcher(private val ctx: Context) {
         c.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO || c.hasService(BluetoothClass.Service.AUDIO)
     }.getOrDefault(true)
 
+    /** Ignore anything that isn't one of the user's own paired devices (guards against spoofed broadcasts). */
+    @SuppressLint("MissingPermission")
+    private fun isPaired(d: BluetoothDevice): Boolean = runCatching {
+        val adapter = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return@runCatching false
+        adapter.isEnabled && adapter.bondedDevices.any { it.address == d.address }
+    }.getOrDefault(false)
+
     @SuppressLint("MissingPermission")
     private fun name(d: BluetoothDevice): String = runCatching {
         if (Build.VERSION.SDK_INT >= 30) d.alias ?: d.name else d.name
@@ -43,7 +50,7 @@ class BtWatcher(private val ctx: Context) {
         override fun onReceive(c: Context, i: Intent) {
             if (!Prefs.current.btPopup || !allowed()) return
             val d = device(i) ?: return
-            if (!isAudio(d)) return
+            if (!isAudio(d) || !isPaired(d)) return
             val n = name(d)
             when (i.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {

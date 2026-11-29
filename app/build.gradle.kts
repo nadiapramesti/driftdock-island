@@ -23,13 +23,6 @@ android {
     }
 
     signingConfigs {
-        // Fixed debug key committed in the repo, so each new CI APK installs over the old one.
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = file(releaseKeystore)

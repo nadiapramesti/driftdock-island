@@ -37,17 +37,35 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
-      - name: Build debug APK + release AAB
+      - name: Build release APK + AAB (and a debug APK)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle --no-daemon assembleDebug bundleRelease
+        run: gradle --no-daemon assembleRelease bundleRelease assembleDebug
+
+      # Security guard: fail the build if the APK ever asks for something it shouldn't
+      # (above all INTERNET: this app promises that nothing leaves the phone).
+      - name: Check APK permissions
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          "$BT/aapt" dump permissions "$APK" | tee perms.txt
+          ALLOWED="SYSTEM_ALERT_WINDOW|FOREGROUND_SERVICE|FOREGROUND_SERVICE_SPECIAL_USE|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|VIBRATE|ACCESS_NETWORK_STATE|SCHEDULE_EXACT_ALARM|WRITE_SETTINGS|BLUETOOTH|BLUETOOTH_CONNECT|WAKE_LOCK|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          BAD=$(grep -oE "name='[^']+'" perms.txt | sed "s/name='//;s/'//" | grep -vE "\.($ALLOWED)$" || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::Izin nggak dikenal / dilarang di APK:"; echo "$BAD"; exit 1
+          fi
+          echo "Izin aman ✅"
 
       - name: Rename outputs
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/debug/app-debug.apk "out/DriftdockIsland-${{ github.run_number }}-debug.apk"
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "out/DriftdockIsland-${{ github.run_number }}.apk"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "out/DriftdockIsland-${{ github.run_number }}-debug.apk"
+          fi
           cp app/build/outputs/bundle/release/app-release.aab "out/DriftdockIsland-${{ github.run_number }}-release.aab"
 
       - uses: actions/upload-artifact@v4
@@ -61,12 +79,13 @@ jobs:
           path: out/*.aab
 
       # Easy download from a phone: every build on main becomes a GitHub Release with the APK attached.
+      # Only release-signed APKs are published, so nobody can push a look-alike "update" with a public key.
       - name: Publish release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && env.HAS_KEYSTORE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "out/DriftdockIsland-${{ github.run_number }}-debug.apk" out/DriftdockIsland.apk
+          cp out/DriftdockIsland-${{ github.run_number }}.apk out/DriftdockIsland.apk
           gh release create "v1.0.${{ github.run_number }}" out/DriftdockIsland.apk \
             --repo "${{ github.repository }}" \
             --title "Driftdock Island 1.0.${{ github.run_number }}" \

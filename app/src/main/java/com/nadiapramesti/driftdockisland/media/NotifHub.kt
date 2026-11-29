@@ -48,6 +48,24 @@ object NotifHub {
     )
     private val lives = linkedMapOf<String, LiveInfo>()
 
+    /** Banks & e-wallets: never show their text (amounts, balances, codes) in the pill. */
+    private val SENSITIVE_APPS = setOf(
+        "id.co.bri.brimo", "com.bca", "com.bca.mybca.omni.android", "com.bcadigital.blu", "id.bmri.livin",
+        "src.com.bni", "id.co.bni.wondr", "id.co.btn.mobilebanking.android", "id.co.bankbkemobile.digitalbank",
+        "com.jago.digitalBanking", "id.co.bsi.mobile", "com.cimbniaga.mobile.octo", "id.co.permatabank.mobile",
+        "com.ocbcnisp.onemobileapp", "id.co.danamon.d_bank", "com.hanabank.ebk.channel.android.cpb",
+        "com.btpn.dc", "id.dana", "ovo.id", "com.gojek.gopay", "com.shopeepay.id", "id.linkaja.app",
+        "com.google.android.apps.walletnfcrel", "com.isaku.android", "id.co.flip",
+    )
+    private val OTP_WORDS = Regex("(?i)(otp|kode|code|verifikasi|verification|token|pin|sandi|password|passcode)")
+    private val OTP_DIGITS = Regex("\\b\\d{4,8}\\b")
+
+    private fun looksSecret(pkg: String, title: String, text: String): Boolean {
+        if (pkg in SENSITIVE_APPS) return true
+        val all = "$title $text"
+        return OTP_WORDS.containsMatchIn(all) && OTP_DIGITS.containsMatchIn(all)
+    }
+
     @Suppress("DEPRECATION")
     private fun pi(ex: android.os.Bundle, key: String): PendingIntent? =
         runCatching { ex.getParcelable<PendingIntent>(key) }.getOrNull()
@@ -150,10 +168,11 @@ object NotifHub {
         recent[sig] = now
 
         val app = appName(ctx, sbn.packageName)
+        val secret = looksSecret(sbn.packageName, title, text)
         val replyAction = n.actions.orEmpty().firstOrNull { a ->
             a.remoteInputs?.any { it.allowFreeFormInput } == true && a.actionIntent != null
         }
-        val replyTarget = if (cfg.quickReply && replyAction != null) {
+        val replyTarget = if (cfg.quickReply && replyAction != null && !secret) {
             ReplyTarget(sbn.key, app, title.ifEmpty { app }, text, appIcon(ctx, sbn.packageName), replyAction, n.contentIntent)
         } else {
             null
@@ -161,8 +180,13 @@ object NotifHub {
         if (cfg.notifPill && !IslandBus.expanded.value && IslandBus.reply.value == null) {
             IslandBus.pop(
                 Flash(
-                    title = title.ifEmpty { app },
-                    sub = if (cfg.notifContent && text.isNotEmpty()) text else app,
+                    // banks/e-wallets: even the title can be an amount, so only the app name
+                    title = if (sbn.packageName in SENSITIVE_APPS) app else title.ifEmpty { app },
+                    sub = when {
+                        secret -> "Isi disembunyiin (kode / info rahasia)"
+                        cfg.notifContent && text.isNotEmpty() -> text
+                        else -> app
+                    },
                     art = appIcon(ctx, sbn.packageName),
                     icon = Ic.Chat,
                     tone = Tone.Neutral,
