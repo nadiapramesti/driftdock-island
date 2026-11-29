@@ -63,7 +63,7 @@ Play minta penjelasan + **link video** (upload ke YouTube unlisted / Google Driv
 ### Notification listener (sensitive API, deklarasi di listing & prominent disclosure)
 Sudah ada prominent disclosure di onboarding (langkah "Lagu yang diputar") sebelum user diarahkan ke setelan. Kalau reviewer nanya:
 
-> Notification access is used solely to discover active media sessions via MediaSessionManager.getActiveSessions() so the overlay can show the current track's title, artist and artwork and offer play/pause/skip controls. The app does not read, store or transmit the content of any notifications, and it has no internet permission.
+> Notification access is used to (1) discover active media sessions via MediaSessionManager.getActiveSessions() to show the current track and play/pause/skip controls, and (2) for optional, user-toggleable features: briefly show an incoming notification's app name and title in the overlay pill (message text only if the user opts in), light the screen edges, and display download progress. Notification data is processed in memory only while displayed; nothing is stored or transmitted, and the app has no internet permission.
 
 ### Display over other apps (SYSTEM_ALERT_WINDOW)
 Tidak ada form khusus, tapi sebut di deskripsi bahwa fitur inti adalah overlay.
@@ -89,6 +89,10 @@ Driftdock Island ngubah lubang kamera HP kamu jadi pil hitam yang hidup — vers
 • Timer & pomodoro — timer cepat 5/10/15 menit, fokus 25 menit otomatis lanjut istirahat 5 menit. Hitung mundurnya tampil live di pil.
 • Agenda — kalender lokal buat meeting, payout, renewal. Bisa diulang mingguan/bulanan/tahunan. Diingetin 10 menit sebelum & pas mulai.
 • Status cepat — volume, charger, baterai lemah, internet putus/nyambung, mode dering.
+• Cincin kamera — lingkaran tipis di sekeliling lensa: sisa timer, progress lagu, atau baterai.
+• Notifikasi di pil + edge lighting — chat masuk muncul di pil, pinggir layar nyala.
+• Animasi ngecas, progress download di pil, shortcut senter/kamera/getar, geser pil buat ganti lagu.
+• Widget layar utama — lagu, timer & agenda.
 • Pas sama kamera HP kamu — posisi & ukuran bisa digeser, warna aksen bisa diganti.
 • Sembunyi otomatis pas game/video fullscreen.
 

@@ -21,6 +21,12 @@ Tiap push ke `main` otomatis di-build oleh GitHub Actions dan jadi Release baru.
 
 APK debug ditandatangani pakai `app/debug.keystore` yang sama tiap build, jadi update tinggal pasang di atas versi lama.
 
+## Fitur tambahan
+
+- Cincin kamera (timer / lagu / baterai) · shortcut senter, kamera, getar di panel · geser pil buat ganti lagu
+- Animasi ngecas · edge lighting · notifikasi di pil (tap buat buka) · progress download
+- Widget layar utama (lagu, timer, agenda)
+
 ## Roadmap
 
 1. ✅ Overlay pil + posisi kamera + onboarding izin

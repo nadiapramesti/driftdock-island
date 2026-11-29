@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Driftdock Island</string>
+    <string name="widget_desc">Lagu, timer, dan agenda berikutnya ala Driftdock</string>
 </resources>

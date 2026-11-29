@@ -1,6 +1,6 @@
 # Kebijakan Privasi — Driftdock Island
 
-_Terakhir diperbarui: 28 November 2026_
+_Terakhir diperbarui: 29 November 2026_
 
 Driftdock Island ("aplikasi") dibuat oleh Nadia Pramesti. Kebijakan ini menjelaskan data apa yang diakses aplikasi dan apa yang dilakukan dengannya.
 
@@ -14,11 +14,12 @@ Driftdock Island ("aplikasi") dibuat oleh Nadia Pramesti. Kebijakan ini menjelas
 | Izin | Untuk apa |
 |---|---|
 | Tampil di atas aplikasi lain (`SYSTEM_ALERT_WINDOW`) | Menampilkan pil status di sekitar kamera depan, di atas aplikasi lain. Aplikasi tidak dapat membaca isi layar atau ketikan Anda. |
-| Akses notifikasi (`NotificationListenerService`) | Hanya untuk membaca sesi media yang sedang aktif (judul lagu, artis, cover, status putar) dan mengontrol putar/jeda/lagu berikutnya. Isi notifikasi lain **tidak dibaca, disimpan, maupun dikirim**. |
+| Akses notifikasi (`NotificationListenerService`) | (1) Membaca sesi media yang aktif (judul lagu, artis, cover, status putar) dan mengontrol putar/jeda/lagu berikutnya. (2) Fitur opsional **Notifikasi di pil**: menampilkan sebentar nama aplikasi dan judul notifikasi (misalnya nama pengirim chat); isi pesan hanya ditampilkan jika Anda menyalakan "Tampilkan isi pesan". (3) **Edge lighting**: menyalakan pinggir layar saat notifikasi masuk. (4) **Progress download**: membaca persentase progres dari notifikasi unduhan. Semua ini hanya diproses di memori selama beberapa detik untuk ditampilkan, **tidak disimpan dan tidak dikirim** ke mana pun. Setiap fitur bisa dimatikan di Pengaturan. |
 | Kirim notifikasi (`POST_NOTIFICATIONS`) | Notifikasi senyap "Pulau aktif" yang wajib untuk layanan latar depan, serta pengingat timer dan agenda. |
 | Layanan latar depan (`FOREGROUND_SERVICE_SPECIAL_USE`) | Menjaga pil tetap tampil selama Anda mengaktifkannya. |
 | Mulai saat booting (`RECEIVE_BOOT_COMPLETED`) | Menyalakan pil lagi setelah HP restart, jika Anda mengaktifkan opsi itu. |
 | Alarm tepat waktu (`SCHEDULE_EXACT_ALARM`, opsional) | Agar timer dan pengingat agenda berbunyi tepat waktu saat layar mati. |
+| Senter (mode torch kamera) | Tombol senter di panel pil. Aplikasi tidak memakai kamera untuk mengambil gambar dan tidak meminta izin kamera. |
 | Getar (`VIBRATE`) | Getaran saat timer selesai / agenda dimulai. |
 | Status jaringan (`ACCESS_NETWORK_STATE`) | Menampilkan pemberitahuan singkat saat internet terputus/tersambung. Aplikasi tidak menggunakan internet. |
 
@@ -45,7 +46,7 @@ Nadia Pramesti — nadiapramesti789@gmail.com
 Driftdock Island does **not** collect, store on any server, or share any personal data. There are no accounts, ads, analytics or trackers, and the app does not request internet access.
 
 - **Display over other apps** is used only to draw the status pill around the front camera.
-- **Notification access** is used only to read the currently active media session (track title, artist, artwork, playback state) and to send play/pause/skip commands. Other notification content is never read, stored or transmitted.
+- **Notification access** is used to read the active media session (title, artist, artwork, playback state) and send play/pause/skip; and, for optional features the user can turn off, to briefly show an incoming notification's app and title in the pill (message text only if the user enables it), light up the screen edges, and show download progress. Notification content is processed in memory only while on screen and is never stored or transmitted.
 - **Notifications, foreground service, boot, exact alarms, vibration, network state** are used to keep the pill running, restart it after reboot, ring timers and agenda reminders on time, and show a short "offline/online" cue.
 - Settings, timers and agenda entries stay on the device and are deleted when the app is uninstalled.
 

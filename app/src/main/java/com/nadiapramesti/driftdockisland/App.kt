@@ -14,5 +14,6 @@ class App : Application() {
         TimerEngine.restore(this)
         Agenda.load(this)
         Agenda.schedule(this)
+        com.nadiapramesti.driftdockisland.widget.WidgetSync.start(this)
     }
 }

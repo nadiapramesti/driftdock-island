@@ -81,6 +81,18 @@
         </service>
 
         <receiver
+            android:name=".widget.IslandWidgetReceiver"
+            android:exported="true"
+            android:label="Driftdock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/island_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".timer.TimerReceiver"
             android:exported="false" />
 
