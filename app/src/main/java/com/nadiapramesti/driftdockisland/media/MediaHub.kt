@@ -33,6 +33,8 @@ data class NowPlaying(
     val positionAt: Long,
     val speed: Float,
     val sessionActivity: PendingIntent?,
+    /** Bright colour picked from the cover art (null if no art). */
+    val tint: Int? = null,
 ) {
     /** Where the song is right now, extrapolated from the last report (no polling needed). */
     fun positionNow(): Long {
@@ -57,6 +59,23 @@ object MediaHub {
     private var current: MediaController? = null
     private var lastTrackKey: String? = null
     private val artCache = mutableMapOf<String, Bitmap?>()
+    private val tintCache = mutableMapOf<String, Int?>()
+
+    /** Vibrant swatch from the cover, lifted so it reads on the dark pill. */
+    private fun tintOf(key: String, art: Bitmap?): Int? = tintCache.getOrPut(key) {
+        if (tintCache.size > 24) tintCache.clear()
+        art ?: return@getOrPut null
+        val p = runCatching { androidx.palette.graphics.Palette.from(art).maximumColorCount(16).generate() }.getOrNull() ?: return@getOrPut null
+        val sw = p.vibrantSwatch ?: p.lightVibrantSwatch ?: p.dominantSwatch ?: return@getOrPut null
+        var c = sw.rgb
+        val hsl = FloatArray(3)
+        androidx.core.graphics.ColorUtils.colorToHSL(c, hsl)
+        if (hsl[1] < 0.18f) return@getOrPut null // greyish covers: keep the user's accent
+        hsl[2] = hsl[2].coerceIn(0.58f, 0.72f)
+        hsl[1] = hsl[1].coerceAtLeast(0.55f)
+        c = androidx.core.graphics.ColorUtils.HSLToColor(hsl)
+        c
+    }
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> bind(list.orEmpty()) }
 
@@ -148,6 +167,7 @@ object MediaHub {
             positionAt = st?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             sessionActivity = pick.sessionActivity,
+            tint = tintOf(key, art),
         )
         _now.value = np
 

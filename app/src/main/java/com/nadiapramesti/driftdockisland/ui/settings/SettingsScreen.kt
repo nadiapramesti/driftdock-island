@@ -132,6 +132,12 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Divider()
+            Toggle(Ic.Sparkle, "Warna ikut cover lagu", "Aksen pil, equalizer & cincin ngikutin warna cover", cfg.coverAccent) { v -> Prefs.update { it.copy(coverAccent = v) } }
+            Divider()
+            Toggle(Ic.Sun, "Slider volume & kecerahan", "Di panel pil", cfg.featControls) { v -> Prefs.update { it.copy(featControls = v) } }
+            Divider()
+            Toggle(Ic.Eye, "Istirahat mata 20-20-20", "Tiap 20 menit layar nyala, pil ngingetin liat jauh 20 detik", cfg.eyeCare) { v -> Prefs.update { it.copy(eyeCare = v) } }
+            Divider()
             Toggle(Ic.Bolt, "Animasi ngecas", "Colok charger → efek cairan naik + persen baterai", cfg.fxCharge) { v -> Prefs.update { it.copy(fxCharge = v) } }
             Divider()
             Toggle(Ic.Sparkle, "Edge lighting", "Pinggir layar nyala pas ada notifikasi", cfg.fxEdge) { v -> Prefs.update { it.copy(fxEdge = v) } }

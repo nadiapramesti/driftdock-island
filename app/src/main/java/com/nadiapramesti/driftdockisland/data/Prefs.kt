@@ -27,6 +27,13 @@ data class Config(
     val notifContent: Boolean = false,
     val progressPill: Boolean = true,
     val swipeMusic: Boolean = true,
+    val coverAccent: Boolean = true,
+    val featControls: Boolean = true,
+    val eyeCare: Boolean = false,
+    val featCalls: Boolean = true,
+    val featLive: Boolean = true,
+    val btPopup: Boolean = true,
+    val quickReply: Boolean = true,
     val featMedia: Boolean = true,
     val featTimer: Boolean = true,
     val featAgenda: Boolean = true,
@@ -75,6 +82,13 @@ object Prefs {
             notifContent = sp.getBoolean("notifContent", d.notifContent),
             progressPill = sp.getBoolean("progressPill", d.progressPill),
             swipeMusic = sp.getBoolean("swipeMusic", d.swipeMusic),
+            coverAccent = sp.getBoolean("coverAccent", d.coverAccent),
+            featControls = sp.getBoolean("featControls", d.featControls),
+            eyeCare = sp.getBoolean("eyeCare", d.eyeCare),
+            featCalls = sp.getBoolean("featCalls", d.featCalls),
+            featLive = sp.getBoolean("featLive", d.featLive),
+            btPopup = sp.getBoolean("btPopup", d.btPopup),
+            quickReply = sp.getBoolean("quickReply", d.quickReply),
             featMedia = sp.getBoolean("featMedia", d.featMedia),
             featTimer = sp.getBoolean("featTimer", d.featTimer),
             featAgenda = sp.getBoolean("featAgenda", d.featAgenda),
@@ -102,6 +116,13 @@ object Prefs {
             .putBoolean("notifContent", c.notifContent)
             .putBoolean("progressPill", c.progressPill)
             .putBoolean("swipeMusic", c.swipeMusic)
+            .putBoolean("coverAccent", c.coverAccent)
+            .putBoolean("featControls", c.featControls)
+            .putBoolean("eyeCare", c.eyeCare)
+            .putBoolean("featCalls", c.featCalls)
+            .putBoolean("featLive", c.featLive)
+            .putBoolean("btPopup", c.btPopup)
+            .putBoolean("quickReply", c.quickReply)
             .putBoolean("featMedia", c.featMedia)
             .putBoolean("featTimer", c.featTimer)
             .putBoolean("featAgenda", c.featAgenda)

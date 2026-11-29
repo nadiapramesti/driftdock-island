@@ -259,6 +259,20 @@ private fun TimerCard() {
             }
             Spacer(Modifier.height(8.dp))
             PrimaryButton("Fokus 25 mnt + istirahat 5", icon = Ic.Focus) { TimerEngine.startFocus(ctx) }
+            Spacer(Modifier.height(8.dp))
+            val sw by com.nadiapramesti.driftdockisland.timer.Stopwatch.state.collectAsState()
+            val swMs = com.nadiapramesti.driftdockisland.island.rememberStopwatchMs(sw)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GhostButton(
+                    when {
+                        sw == null -> "Stopwatch"
+                        sw?.running == true -> com.nadiapramesti.driftdockisland.timer.fmtStopwatch(swMs) + "  · jeda"
+                        else -> com.nadiapramesti.driftdockisland.timer.fmtStopwatch(swMs) + "  · lanjut"
+                    },
+                    icon = Ic.Stopwatch, modifier = Modifier.weight(1f),
+                ) { com.nadiapramesti.driftdockisland.timer.Stopwatch.toggle(ctx) }
+                if (sw != null) GhostButton("Reset", icon = Ic.Reset) { com.nadiapramesti.driftdockisland.timer.Stopwatch.reset(ctx) }
+            }
         } else {
             val c = timerColor(cur.kind, accent)
             Eyebrow(if (cur.paused) "${cur.label} · dijeda" else cur.label, color = c)

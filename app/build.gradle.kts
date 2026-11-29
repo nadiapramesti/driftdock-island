@@ -75,4 +75,5 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.palette:palette-ktx:1.0.0")
 }

@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Optional (user-granted): brightness slider in the panel. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Optional (user-granted): lets timers ring on the dot even with the screen off. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 

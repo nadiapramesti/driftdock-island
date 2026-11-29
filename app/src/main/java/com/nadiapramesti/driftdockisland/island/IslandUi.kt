@@ -18,7 +18,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +83,9 @@ import com.nadiapramesti.driftdockisland.timer.TimerEngine
 import com.nadiapramesti.driftdockisland.timer.TimerKind
 import com.nadiapramesti.driftdockisland.timer.TimerState
 import com.nadiapramesti.driftdockisland.timer.fmtClock
+import com.nadiapramesti.driftdockisland.timer.Stopwatch
+import com.nadiapramesti.driftdockisland.timer.StopwatchState
+import com.nadiapramesti.driftdockisland.timer.fmtStopwatch
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 import com.nadiapramesti.driftdockisland.ui.theme.Ink
 import com.nadiapramesti.driftdockisland.ui.theme.T
@@ -113,7 +119,7 @@ sealed interface Mode {
     }
 }
 
-enum class LiveKind { Music, Timer, Progress }
+enum class LiveKind { Music, Timer, Progress, Stopwatch }
 
 val IslandSpring = spring<Rect>(dampingRatio = 0.78f, stiffness = 380f)
 
@@ -167,7 +173,11 @@ fun IslandOverlay(
     val flash by IslandBus.flash.collectAsState()
     val calibrating by IslandBus.calibrating.collectAsState()
     val progress by IslandBus.progress.collectAsState()
-    val accent = Color(cfg.accent)
+    val stopwatch by Stopwatch.state.collectAsState()
+    val coverTint = now?.tint?.takeIf { cfg.coverAccent && cfg.featMedia && now?.playing == true }
+    val accent by androidx.compose.animation.animateColorAsState(
+        if (coverTint != null) Color(coverTint) else Color(cfg.accent), tween(600), label = "accent",
+    )
     val haptics = LocalHapticFeedback.current
     val dens = LocalDensity.current
 
@@ -177,6 +187,7 @@ fun IslandOverlay(
     val smallMode: Mode = when {
         cfg.featTimer && timer != null -> Mode.Live(LiveKind.Timer)
         cfg.progressPill && progress != null -> Mode.Live(LiveKind.Progress)
+        cfg.featTimer && stopwatch?.running == true -> Mode.Live(LiveKind.Stopwatch)
         cfg.featMedia && now?.playing == true -> Mode.Live(LiveKind.Music)
         else -> Mode.Idle
     }
@@ -191,8 +202,10 @@ fun IslandOverlay(
     val showMedia = cfg.featMedia
     val showTimer = cfg.featTimer
     val showAgenda = cfg.featAgenda
+    val showControls = cfg.featControls
     val panelH = geo.h + (
         12 + (if (showMedia) MEDIA_H + 12 else 0) + (if (showTimer) TIMER_H + 12 else 0) +
+            (if (showControls) CONTROLS_H + 12 else 0) +
             (if (showAgenda) AGENDA_H + 12 else 0) + 46 + 16
         ) * d
     fun sizeOf(m: Mode): Pair<Float, Float> = when (m) {
@@ -316,10 +329,11 @@ fun IslandOverlay(
                                 LiveKind.Timer -> LiveTimer(timer, accent, idleHDp)
                                 LiveKind.Progress -> LiveProgress(progress, accent, idleHDp)
                                 LiveKind.Music -> LiveMusic(now, accent, idleHDp)
+                                LiveKind.Stopwatch -> LiveStopwatch(stopwatch, accent, idleHDp)
                             }
                             is Mode.Pop -> FlashContent(m.f, accent, idleHDp)
                             Mode.Panel -> PanelContent(
-                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer, showAgenda,
+                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer, showAgenda, showControls, stopwatch,
                                 onOpenApp = { onOpenApp(false) }, onCalibrate = onCalibrate,
                             )
                         }
@@ -412,6 +426,8 @@ private fun PanelContent(
     showTimer: Boolean,
     timer: TimerState?,
     showAgenda: Boolean,
+    showControls: Boolean,
+    stopwatch: StopwatchState?,
     onOpenApp: () -> Unit,
     onCalibrate: () -> Unit,
 ) {
@@ -438,11 +454,15 @@ private fun PanelContent(
             Spacer(Modifier.height(12.dp))
         }
         if (showTimer) {
-            TimerSection(timer, accent)
+            TimerSection(timer, stopwatch, accent)
             Spacer(Modifier.height(12.dp))
         }
         if (showAgenda) {
             AgendaSection()
+            Spacer(Modifier.height(12.dp))
+        }
+        if (showControls) {
+            ControlsSection(accent)
             Spacer(Modifier.height(12.dp))
         }
         Shortcuts(accent, onOpenApp, onCalibrate)
@@ -646,13 +666,33 @@ private fun LiveTimer(t: TimerState?, accent: Color, band: Dp) {
 }
 
 @Composable
-private fun TimerSection(t: TimerState?, accent: Color) {
+private fun TimerSection(t: TimerState?, sw: StopwatchState?, accent: Color) {
     val ctx = LocalContext.current
     Box(Modifier.fillMaxWidth().height(TIMER_H.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        if (t == null) {
+        if (t == null && sw != null) {
+            val ms = rememberStopwatchMs(sw)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                    Icon(Ic.Stopwatch, null, tint = accent, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (sw.running) "Stopwatch" else "Stopwatch · jeda", style = T.small.copy(fontSize = 12.5.sp), color = Color.White.copy(alpha = 0.55f))
+                    Text(fmtStopwatch(ms), style = T.num.copy(fontSize = 24.sp, lineHeight = 26.sp), color = Color.White)
+                }
+                Ctl(if (sw.running) Ic.Pause else Ic.Play, 44.dp, false, true) { Stopwatch.toggle(ctx) }
+                Spacer(Modifier.width(10.dp))
+                Ctl(Ic.Reset, 44.dp, false, true) { Stopwatch.reset(ctx) }
+            }
+        } else if (t == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(5, 10, 15).forEach { m -> TimerChip("$m mnt", accent, Modifier.weight(1f)) { TimerEngine.startQuick(ctx, m) } }
-                TimerChip("Fokus 25", accent, Modifier.weight(1.25f), filled = true) { TimerEngine.startFocus(ctx) }
+                listOf(5, 10, 15).forEach { m -> TimerChip("$m", accent, Modifier.weight(1f)) { TimerEngine.startQuick(ctx, m) } }
+                TimerChip("Fokus 25", accent, Modifier.weight(1.6f), filled = true) { TimerEngine.startFocus(ctx) }
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.09f))
+                        .clickable { Stopwatch.start(ctx) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Ic.Stopwatch, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
             }
         } else {
             val left = rememberTimerLeft(t)
@@ -859,5 +899,119 @@ private fun LiveProgress(p: ProgressInfo?, accent: Color, band: Dp) {
         }
         Spacer(Modifier.weight(1f))
         Text("${p?.pct ?: 0}%", style = T.num.copy(fontSize = 14.sp, lineHeight = 16.sp), color = accent)
+    }
+}
+
+/** Ticks ~10x a second while visible and running. */
+@Composable
+fun rememberStopwatchMs(sw: StopwatchState?): Long {
+    var ms by remember { mutableStateOf(sw?.elapsed() ?: 0L) }
+    LaunchedEffect(sw) {
+        ms = sw?.elapsed() ?: 0L
+        while (sw != null && sw.running) {
+            kotlinx.coroutines.delay(100)
+            ms = sw.elapsed()
+        }
+    }
+    return ms
+}
+
+@Composable
+private fun LiveStopwatch(sw: StopwatchState?, accent: Color, band: Dp) {
+    // whole seconds in the compact pill: calmer to look at
+    val ms = rememberStopwatchMs(sw)
+    val s = ms / 1000
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = ((band - 20.dp) / 2).coerceAtLeast(8.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.Stopwatch, null, tint = accent, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.weight(1f))
+        Text(if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%d:%02d".format(s / 60, s % 60), style = T.num.copy(fontSize = 14.5.sp, lineHeight = 16.sp), color = accent)
+    }
+}
+
+const val CONTROLS_H = 76
+
+/** Volume + brightness sliders. */
+@Composable
+private fun ControlsSection(accent: Color) {
+    val ctx = LocalContext.current
+    val audio = remember { ctx.getSystemService(android.media.AudioManager::class.java) }
+    val maxVol = remember { audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var vol by remember { mutableStateOf(audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / maxVol) }
+    val canWrite = remember { android.provider.Settings.System.canWrite(ctx) }
+    var bright by remember {
+        mutableStateOf(
+            runCatching {
+                val v = android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+                Math.pow(v.coerceIn(0f, 1f).toDouble(), 1 / 2.2).toFloat()
+            }.getOrDefault(0.5f),
+        )
+    }
+    Column(Modifier.fillMaxWidth().height(CONTROLS_H.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillSlider(if (vol <= 0f) Ic.Mute else Ic.Volume, vol, accent) { f ->
+            vol = f
+            runCatching { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (f * maxVol).roundToInt(), 0) }
+        }
+        if (canWrite) {
+            PillSlider(Ic.Sun, bright, accent) { f ->
+                bright = f
+                runCatching {
+                    val cr = ctx.contentResolver
+                    android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                    // perceptual curve: the slider feels even instead of jumping at the low end
+                    val v = (Math.pow(f.toDouble(), 2.2) * 255).roundToInt().coerceIn(2, 255)
+                    android.provider.Settings.System.putInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS, v)
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.07f))
+                    .clickable {
+                        IslandBus.expanded.value = false
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Ic.Sun, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Izinkan atur kecerahan", style = T.small.copy(fontSize = 12.5.sp), color = Color.White.copy(alpha = 0.7f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillSlider(icon: androidx.compose.ui.graphics.vector.ImageVector, value: Float, accent: Color, onChange: (Float) -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.weight(1f).fillMaxHeight()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        change((down.position.x / size.width).coerceIn(0f, 1f))
+                        down.consume()
+                        drag(down.id) { c ->
+                            change((c.position.x / size.width).coerceIn(0f, 1f))
+                            c.consume()
+                        }
+                    }
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.13f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(value.coerceIn(0f, 1f)).clip(RoundedCornerShape(50)).background(accent))
+            }
+        }
     }
 }

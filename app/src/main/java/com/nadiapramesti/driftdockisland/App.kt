@@ -12,6 +12,7 @@ class App : Application() {
         Prefs.init(this)
         Notifs.createChannels(this)
         TimerEngine.restore(this)
+        com.nadiapramesti.driftdockisland.timer.Stopwatch.load(this)
         Agenda.load(this)
         Agenda.schedule(this)
         com.nadiapramesti.driftdockisland.widget.WidgetSync.start(this)
