@@ -12,11 +12,13 @@ class MediaListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         connected.value = true
+        com.nadiapramesti.driftdockisland.island.IslandBus.diag("musik", "tersambung")
         MediaHub.start(this)
     }
 
     override fun onListenerDisconnected() {
         connected.value = false
+        com.nadiapramesti.driftdockisland.island.IslandBus.diag("musik", "terputus")
         MediaHub.stop()
         NotifHub.clear()
         super.onListenerDisconnected()

@@ -88,8 +88,9 @@ object MediaHub {
         try {
             m.addOnActiveSessionsChangedListener(sessionsListener, comp, main)
             bind(m.getActiveSessions(comp))
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
             // notification access was revoked
+            IslandBus.diag("musik", "DITOLAK: akses notifikasi belum aktif")
         }
     }
 
@@ -126,6 +127,22 @@ object MediaHub {
     private fun refresh() {
         val ctx = appCtx ?: return
         val all = callbacks.keys.toList()
+        IslandBus.diag(
+            "musik",
+            if (all.isEmpty()) "tersambung · belum ada sesi musik"
+            else all.joinToString(", ") { c ->
+                val st = when (c.playbackState?.state) {
+                    PlaybackState.STATE_PLAYING -> "main"
+                    PlaybackState.STATE_PAUSED -> "jeda"
+                    PlaybackState.STATE_BUFFERING -> "buffer"
+                    PlaybackState.STATE_STOPPED -> "stop"
+                    null -> "?"
+                    else -> "lain"
+                }
+                val t = if (c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()) "tanpa judul" else "ada judul"
+                "${c.packageName.substringAfterLast('.')}($st, $t)"
+            },
+        )
         // prefer whatever is playing; otherwise stick with the last one that had a song
         val pick = all.firstOrNull { isPlaying(it) && it.metadata != null }
             ?: current?.takeIf { cur -> all.any { it.sessionToken == cur.sessionToken } && cur.metadata != null }
