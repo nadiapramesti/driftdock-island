@@ -31,6 +31,30 @@ data class BatteryInfo(val pct: Int, val charging: Boolean)
 /** A running download/upload taken from another app's progress notification. */
 data class ProgressInfo(val key: String, val pkg: String, val title: String, val pct: Int, val icon: Bitmap?)
 
+/** A phone call taken from the dialer's notification (any calling app). */
+data class CallInfo(
+    val key: String,
+    val name: String,
+    val app: String,
+    val incoming: Boolean,
+    val startedAt: Long,
+    val avatar: Bitmap?,
+    val answer: android.app.PendingIntent?,
+    val decline: android.app.PendingIntent?,
+    val open: android.app.PendingIntent?,
+)
+
+/** Live status from ride-hailing, delivery and navigation apps (like an iOS Live Activity). */
+data class LiveInfo(
+    val key: String,
+    val pkg: String,
+    val app: String,
+    val title: String,
+    val text: String,
+    val icon: Bitmap?,
+    val open: android.app.PendingIntent?,
+)
+
 /** Full-screen one-shot effects. */
 sealed interface Fx {
     data class Charge(val pct: Int) : Fx
@@ -47,6 +71,8 @@ object IslandBus {
     val hidden = MutableStateFlow(false)
     val battery = MutableStateFlow<BatteryInfo?>(null)
     val progress = MutableStateFlow<ProgressInfo?>(null)
+    val call = MutableStateFlow<CallInfo?>(null)
+    val live = MutableStateFlow<LiveInfo?>(null)
 
     private val fxRequests = MutableSharedFlow<Fx>(extraBufferCapacity = 4)
     val fx: SharedFlow<Fx> = fxRequests

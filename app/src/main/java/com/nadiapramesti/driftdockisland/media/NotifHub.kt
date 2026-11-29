@@ -2,6 +2,7 @@ package com.nadiapramesti.driftdockisland.media
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
 import android.service.notification.NotificationListenerService
@@ -13,6 +14,8 @@ import com.nadiapramesti.driftdockisland.island.Flash
 import com.nadiapramesti.driftdockisland.island.Fx
 import com.nadiapramesti.driftdockisland.island.IslandBus
 import com.nadiapramesti.driftdockisland.island.ProgressInfo
+import com.nadiapramesti.driftdockisland.island.CallInfo
+import com.nadiapramesti.driftdockisland.island.LiveInfo
 import com.nadiapramesti.driftdockisland.island.Tone
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 
@@ -36,11 +39,75 @@ object NotifHub {
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg.substringAfterLast('.'))
 
+    /** Ride-hailing, delivery and maps apps whose ongoing notifications become a live pill. */
+    private val LIVE_APPS = setOf(
+        "com.gojek.app", "com.grabtaxi.passenger", "com.taxsee.taxsee", "sinet.startup.inDriver",
+        "com.shopee.id", "com.tokopedia.tkpd", "hk.easyvan.app.client", "com.lazada.android",
+        "com.google.android.apps.maps", "com.waze", "id.co.maxim.client",
+    )
+    private val lives = linkedMapOf<String, LiveInfo>()
+
+    @Suppress("DEPRECATION")
+    private fun pi(ex: android.os.Bundle, key: String): PendingIntent? =
+        runCatching { ex.getParcelable<PendingIntent>(key) }.getOrNull()
+
+    private fun largeIcon(ctx: Context, n: Notification): Bitmap? =
+        runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.toBitmap(96, 96) }.getOrNull()
+
+    private fun handleCall(ctx: Context, sbn: StatusBarNotification, n: Notification, ex: android.os.Bundle): Boolean {
+        val callType = ex.getInt("android.callType", 0) // 1 incoming, 2 ongoing, 3 screening (Android 12+)
+        if (n.category != Notification.CATEGORY_CALL && callType == 0) return false
+        if (!Prefs.current.featCalls) return true
+        val acts = n.actions.orEmpty()
+        fun act(vararg words: String) = acts.firstOrNull { a -> words.any { a.title?.toString()?.lowercase()?.contains(it) == true } }?.actionIntent
+        val answer = pi(ex, "android.answerIntent") ?: act("jawab", "angkat", "terima", "answer", "accept")
+        val decline = pi(ex, "android.declineIntent") ?: pi(ex, "android.hangUpIntent") ?: act("tolak", "tutup", "akhiri", "decline", "reject", "hang up", "end")
+        val incoming = when (callType) {
+            1 -> true
+            2 -> false
+            else -> answer != null && !ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        }
+        val prev = IslandBus.call.value?.takeIf { it.key == sbn.key }
+        IslandBus.call.value = CallInfo(
+            key = sbn.key,
+            name = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.ifBlank { null } ?: "Panggilan",
+            app = appName(ctx, sbn.packageName),
+            incoming = incoming,
+            startedAt = if (!incoming && n.`when` > 0 && ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) n.`when`
+            else prev?.takeIf { !it.incoming }?.startedAt ?: System.currentTimeMillis(),
+            avatar = largeIcon(ctx, n) ?: appIcon(ctx, sbn.packageName),
+            answer = answer,
+            decline = decline,
+            open = n.fullScreenIntent ?: n.contentIntent,
+        )
+        return true
+    }
+
+    private fun handleLive(ctx: Context, sbn: StatusBarNotification, n: Notification, ex: android.os.Bundle): Boolean {
+        val nav = n.category == Notification.CATEGORY_NAVIGATION
+        if (sbn.packageName !in LIVE_APPS && !nav) return false
+        if (!sbn.isOngoing && !nav) return false
+        if (!Prefs.current.featLive) return true
+        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = (ex.getCharSequence(Notification.EXTRA_TEXT) ?: ex.getCharSequence(Notification.EXTRA_SUB_TEXT))?.toString()?.trim().orEmpty()
+        if (title.isEmpty() && text.isEmpty()) return true
+        lives[sbn.key] = LiveInfo(
+            key = sbn.key, pkg = sbn.packageName, app = appName(ctx, sbn.packageName),
+            title = title.ifEmpty { text }, text = if (title.isEmpty()) "" else text,
+            icon = largeIcon(ctx, n) ?: appIcon(ctx, sbn.packageName),
+            open = n.contentIntent,
+        )
+        IslandBus.live.value = lives.values.lastOrNull()
+        return true
+    }
+
     fun posted(ctx: Context, sbn: StatusBarNotification, ranking: NotificationListenerService.Ranking?) {
         if (sbn.packageName == ctx.packageName) return
         val n = sbn.notification ?: return
         val ex = n.extras ?: return
         val cfg = Prefs.current
+        if (handleCall(ctx, sbn, n, ex)) return
+        if (handleLive(ctx, sbn, n, ex)) return
 
         // 1) progress (downloads, uploads, installs)
         val max = ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
@@ -103,6 +170,8 @@ object NotifHub {
     }
 
     fun removed(ctx: Context, sbn: StatusBarNotification) {
+        if (IslandBus.call.value?.key == sbn.key) IslandBus.call.value = null
+        if (lives.remove(sbn.key) != null) IslandBus.live.value = lives.values.lastOrNull()
         if (progress.remove(sbn.key) != null) publish()
     }
 
@@ -119,6 +188,9 @@ object NotifHub {
     }
 
     fun clear() {
+        IslandBus.call.value = null
+        lives.clear()
+        IslandBus.live.value = null
         progress.clear()
         publish()
     }

@@ -79,6 +79,8 @@ class PillGeo(private val a: Anchor, c: Config) {
     val h: Float = clamp(lens + 5 * d, 26 * d, 34 * d) * c.scale
     val idleW: Float = max(lens + 1.9f * h, 2.6f * h)
     val compactW: Float = idleW + 1.9f * h
+    /** Wider resting pill for live activities (ride status, navigation): room for a few words. */
+    val liveW: Float = min(idleW + 4.2f * h, a.screenW - 40 * d)
     val flashW: Float = min(a.screenW - 24 * d, 312 * d)
     val flashH: Float = h + 36 * d
     val panelW: Float = min(a.screenW - 20 * d, 380 * d)

@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Optional: earbuds/headset connected popup. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Optional (user-granted): brightness slider in the panel. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Optional (user-granted): lets timers ring on the dot even with the screen off. -->

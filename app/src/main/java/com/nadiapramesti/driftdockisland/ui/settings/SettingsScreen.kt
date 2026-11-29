@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,16 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
     val ctx = LocalContext.current
     val cfg by Prefs.config.collectAsState()
     val accent = LocalAccent.current
+    var btGranted by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            android.os.Build.VERSION.SDK_INT < 31 ||
+                androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val btLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        btGranted = ok
+        if (!ok) Prefs.update { it.copy(btPopup = false) }
+    }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(64.dp))
@@ -148,6 +159,15 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
                 Toggle(Ic.Lock, "Tampilkan isi pesan", "Mati = cuma nama pengirim (lebih privat)", cfg.notifContent) { v -> Prefs.update { it.copy(notifContent = v) } }
                 Spacer(Modifier.height(8.dp))
                 NoDoubleTip()
+            }
+            Divider()
+            Toggle(Ic.Phone, "Telepon di pil", "Panggilan masuk: angkat / tolak dari pil, durasi saat nelpon", cfg.featCalls) { v -> Prefs.update { it.copy(featCalls = v) } }
+            Divider()
+            Toggle(Ic.Navigation, "Live ojol & navigasi", "Gojek, Grab, Maxim, Shopee, Maps, dll. tampil live di pil", cfg.featLive) { v -> Prefs.update { it.copy(featLive = v) } }
+            Divider()
+            Toggle(Ic.Headphones, "Earbuds tersambung", "Nama earbuds/headset (+ baterai kalau ada) muncul di pil", cfg.btPopup && btGranted) { v ->
+                if (v && !btGranted && android.os.Build.VERSION.SDK_INT >= 31) btLauncher.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+                Prefs.update { it.copy(btPopup = v) }
             }
             Divider()
             Toggle(Ic.Download, "Progress download", "Download / upload nampil di pil + cincin", cfg.progressPill) { v -> Prefs.update { it.copy(progressPill = v) } }

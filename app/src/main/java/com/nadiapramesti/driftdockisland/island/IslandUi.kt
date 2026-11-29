@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +60,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -114,12 +116,16 @@ sealed interface Mode {
         override val key: String get() = "pop${f.key}"
     }
 
+    data class Call(val c: CallInfo) : Mode {
+        override val key: String get() = "call-${c.key}"
+    }
+
     data object Panel : Mode {
         override val key = "panel"
     }
 }
 
-enum class LiveKind { Music, Timer, Progress, Stopwatch }
+enum class LiveKind { Music, Timer, Progress, Stopwatch, Call, Activity }
 
 val IslandSpring = spring<Rect>(dampingRatio = 0.78f, stiffness = 380f)
 
@@ -174,6 +180,8 @@ fun IslandOverlay(
     val calibrating by IslandBus.calibrating.collectAsState()
     val progress by IslandBus.progress.collectAsState()
     val stopwatch by Stopwatch.state.collectAsState()
+    val call by IslandBus.call.collectAsState()
+    val live by IslandBus.live.collectAsState()
     val coverTint = now?.tint?.takeIf { cfg.coverAccent && cfg.featMedia && now?.playing == true }
     val accent by androidx.compose.animation.animateColorAsState(
         if (coverTint != null) Color(coverTint) else Color(cfg.accent), tween(600), label = "accent",
@@ -184,8 +192,11 @@ fun IslandOverlay(
     val geo = remember(anchor, cfg.offsetXDp, cfg.offsetYDp, cfg.scale) { PillGeo(anchor, cfg) }
     val d = anchor.density
     val f = flash
+    val c = call
     val smallMode: Mode = when {
+        cfg.featCalls && c != null && !c.incoming -> Mode.Live(LiveKind.Call)
         cfg.featTimer && timer != null -> Mode.Live(LiveKind.Timer)
+        cfg.featLive && live != null -> Mode.Live(LiveKind.Activity)
         cfg.progressPill && progress != null -> Mode.Live(LiveKind.Progress)
         cfg.featTimer && stopwatch?.running == true -> Mode.Live(LiveKind.Stopwatch)
         cfg.featMedia && now?.playing == true -> Mode.Live(LiveKind.Music)
@@ -193,25 +204,28 @@ fun IslandOverlay(
     }
     val fullMode: Mode = when {
         expanded -> Mode.Panel
+        cfg.featCalls && c != null && c.incoming -> Mode.Call(c)
         f != null -> Mode.Pop(f)
         else -> smallMode
     }
-    val bigActive = fullMode is Mode.Pop || fullMode == Mode.Panel
+    val bigActive = fullMode is Mode.Pop || fullMode == Mode.Panel || fullMode is Mode.Call
     val mode = if (role == Role.Small) smallMode else fullMode
 
     val showMedia = cfg.featMedia
     val showTimer = cfg.featTimer
     val showAgenda = cfg.featAgenda
     val showControls = cfg.featControls
+    val showLive = cfg.featLive && live != null
     val panelH = geo.h + (
-        12 + (if (showMedia) MEDIA_H + 12 else 0) + (if (showTimer) TIMER_H + 12 else 0) +
+        12 + (if (showLive) LIVE_H + 12 else 0) + (if (showMedia) MEDIA_H + 12 else 0) + (if (showTimer) TIMER_H + 12 else 0) +
             (if (showControls) CONTROLS_H + 12 else 0) +
             (if (showAgenda) AGENDA_H + 12 else 0) + 46 + 16
         ) * d
     fun sizeOf(m: Mode): Pair<Float, Float> = when (m) {
         Mode.Idle -> geo.idleW to geo.h
-        is Mode.Live -> geo.compactW to geo.h
+        is Mode.Live -> (if (m.kind == LiveKind.Activity) geo.liveW else geo.compactW) to geo.h
         is Mode.Pop -> geo.flashW to geo.flashH
+        is Mode.Call -> geo.flashW to geo.flashH
         Mode.Panel -> geo.panelW to panelH
     }
     fun rectOf(m: Mode): Rect = sizeOf(m).let { (w, h) -> geo.rect(w, h) }
@@ -225,9 +239,9 @@ fun IslandOverlay(
     val padTop = (if (small) 2 else 6) * d
     val padBottom = (if (small) TAP_STRIP_DP + 2 else 50) * d
     val shapes = if (role == Role.Small) {
-        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)))
+        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)), rectOf(Mode.Live(LiveKind.Activity)))
     } else {
-        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)), geo.rect(geo.flashW, geo.flashH), geo.rect(geo.panelW, panelH))
+        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)), rectOf(Mode.Live(LiveKind.Activity)), geo.rect(geo.flashW, geo.flashH), geo.rect(geo.panelW, panelH))
     }
     val box = shapes.reduce { a, b -> a.union(b) }
     val win = IntRect(
@@ -244,6 +258,8 @@ fun IslandOverlay(
     }
 
     val modeNow by rememberUpdatedState(fullMode)
+    val callNow by rememberUpdatedState(call)
+    val liveNow by rememberUpdatedState(live)
     val longPressOpensMedia by rememberUpdatedState(cfg.featMedia && now != null && !(cfg.featTimer && timer != null))
     val swipeOn by rememberUpdatedState(cfg.swipeMusic && cfg.featMedia && now != null)
     val r = anim.value
@@ -287,7 +303,13 @@ fun IslandOverlay(
                         onTap = {
                             IslandBus.lastTap.value = System.currentTimeMillis()
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val pi = (modeNow as? Mode.Pop)?.f?.tap
+                            val mn = modeNow
+                            val pi = when {
+                                mn is Mode.Pop -> mn.f.tap
+                                mn is Mode.Live && mn.kind == LiveKind.Call -> callNow?.open
+                                mn is Mode.Live && mn.kind == LiveKind.Activity -> liveNow?.open
+                                else -> null
+                            }
                             if (pi != null && onOpenIntent(pi)) {
                                 IslandBus.flash.value = null
                                 return@detectTapGestures
@@ -330,10 +352,13 @@ fun IslandOverlay(
                                 LiveKind.Progress -> LiveProgress(progress, accent, idleHDp)
                                 LiveKind.Music -> LiveMusic(now, accent, idleHDp)
                                 LiveKind.Stopwatch -> LiveStopwatch(stopwatch, accent, idleHDp)
+                                LiveKind.Call -> LiveCall(call, idleHDp)
+                                LiveKind.Activity -> LiveActivity(live, accent, idleHDp, geo)
                             }
                             is Mode.Pop -> FlashContent(m.f, accent, idleHDp)
+                            is Mode.Call -> CallContent(m.c, idleHDp, onOpenIntent)
                             Mode.Panel -> PanelContent(
-                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer, showAgenda, showControls, stopwatch,
+                                accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer, showAgenda, showControls, stopwatch, showLive, live,
                                 onOpenApp = { onOpenApp(false) }, onCalibrate = onCalibrate,
                             )
                         }
@@ -428,6 +453,8 @@ private fun PanelContent(
     showAgenda: Boolean,
     showControls: Boolean,
     stopwatch: StopwatchState?,
+    showLive: Boolean,
+    live: LiveInfo?,
     onOpenApp: () -> Unit,
     onCalibrate: () -> Unit,
 ) {
@@ -451,6 +478,10 @@ private fun PanelContent(
         Spacer(Modifier.height(12.dp))
         if (showMedia) {
             MediaSection(np, accent, listenerOn)
+            Spacer(Modifier.height(12.dp))
+        }
+        if (showLive) {
+            LiveSection(live, accent)
             Spacer(Modifier.height(12.dp))
         }
         if (showTimer) {
@@ -1013,5 +1044,126 @@ private fun PillSlider(icon: androidx.compose.ui.graphics.vector.ImageVector, va
                 Box(Modifier.fillMaxHeight().fillMaxWidth(value.coerceIn(0f, 1f)).clip(RoundedCornerShape(50)).background(accent))
             }
         }
+    }
+}
+
+const val LIVE_H = 52
+
+private fun fmtDur(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+
+/** Ongoing call: green phone on the left, running duration on the right. */
+@Composable
+private fun LiveCall(c: CallInfo?, band: Dp) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(c?.key) {
+        while (true) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = ((band - 20.dp) / 2).coerceAtLeast(8.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.Phone, null, tint = Ink.Good, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.weight(1f))
+        Text(fmtDur(now - (c?.startedAt ?: now)), style = T.num.copy(fontSize = 14.5.sp, lineHeight = 16.sp), color = Ink.Good)
+    }
+}
+
+/** Incoming call: who, from which app, decline / answer. */
+@Composable
+private fun CallContent(c: CallInfo, cameraBand: Dp, onOpenIntent: (android.app.PendingIntent) -> Boolean) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxSize().padding(start = 12.dp, end = 10.dp, bottom = 8.dp, top = (cameraBand - 6.dp).coerceAtLeast(0.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (c.avatar != null) {
+            Image(c.avatar.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(38.dp).clip(RoundedCornerShape(50)))
+        } else {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(50)).background(Ink.Good), contentAlignment = Alignment.Center) {
+                Icon(Ic.Phone, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.name, style = T.h3.copy(fontSize = 14.5.sp, lineHeight = 18.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Panggilan masuk · ${c.app}", style = T.small.copy(fontSize = 12.sp, lineHeight = 15.sp), color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val decline = c.decline
+        if (decline != null) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(Ink.Warn).clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onOpenIntent(decline)
+                },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ic.Phone, null, tint = Color.White, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = 135f }) }
+            Spacer(Modifier.width(8.dp))
+        }
+        val answer = c.answer
+        if (answer != null) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(Ink.Good).clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onOpenIntent(answer)
+                },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ic.Phone, null, tint = Color.Black, modifier = Modifier.size(18.dp)) }
+        }
+    }
+}
+
+/** Resting live pill: app/turn icon on the left, the short status on the right. */
+@Composable
+private fun LiveActivity(l: LiveInfo?, accent: Color, band: Dp, geo: PillGeo) {
+    val dens = LocalDensity.current
+    val textMax = with(dens) { ((geo.liveW - geo.lens) / 2f).toDp() } - 18.dp
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = ((band - 22.dp) / 2).coerceAtLeast(8.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (l?.icon != null) {
+            Image(l.icon.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)))
+        } else {
+            Icon(Ic.Navigation, null, tint = accent, modifier = Modifier.size(17.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            l?.title.orEmpty(),
+            style = T.small.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)),
+            color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = textMax.coerceAtLeast(40.dp)),
+        )
+    }
+}
+
+/** Panel row with the full live status; tap opens the app (Gojek, Maps, …). */
+@Composable
+private fun LiveSection(l: LiveInfo?, accent: Color) {
+    l ?: return
+    Row(
+        Modifier.fillMaxWidth().height(LIVE_H.dp).padding(horizontal = 14.dp)
+            .clip(RoundedCornerShape(16.dp)).background(accent.copy(alpha = 0.14f))
+            .clickable {
+                IslandBus.expanded.value = false
+                runCatching { l.open?.send() }
+            }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (l.icon != null) {
+            Image(l.icon.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)))
+            Spacer(Modifier.width(10.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(l.title, style = T.small.copy(fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(l.text, l.app).filter { it.isNotBlank() }.joinToString(" · "), style = T.small.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Ic.Arrow, null, tint = accent, modifier = Modifier.size(16.dp))
     }
 }

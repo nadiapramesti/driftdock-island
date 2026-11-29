@@ -64,6 +64,7 @@ class OverlayService : Service() {
     private val landscape = MutableStateFlow(false)
     private var status: StatusWatcher? = null
     private var eye: com.nadiapramesti.driftdockisland.system.EyeCare? = null
+    private var bt: com.nadiapramesti.driftdockisland.system.BtWatcher? = null
     private var probe: View? = null
     private val fullscreen = MutableStateFlow(false)
 
@@ -89,6 +90,7 @@ class OverlayService : Service() {
         com.nadiapramesti.driftdockisland.system.Torch.init(this)
         com.nadiapramesti.driftdockisland.timer.Stopwatch.load(this)
         eye = com.nadiapramesti.driftdockisland.system.EyeCare(this, scope).also { it.start() }
+        bt = com.nadiapramesti.driftdockisland.system.BtWatcher(this).also { it.start() }
         attachProbe()
 
         scope.launch {
@@ -398,6 +400,7 @@ class OverlayService : Service() {
         scope.cancel()
         status?.stop()
         eye?.stop()
+        bt?.stop()
         com.nadiapramesti.driftdockisland.system.Torch.release()
         probe?.let { runCatching { wm.removeViewImmediate(it) } }
         probe = null
