@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.IntRect
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -45,8 +46,19 @@ class OverlayService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var wm: WindowManager
-    private var root: TouchRoot? = null
-    private var lp: WindowManager.LayoutParams? = null
+    /** One overlay window (small = resting pill, big = flash/panel). */
+    private class Win(val role: Role, val root: TouchRoot, val lp: WindowManager.LayoutParams) {
+        var attached = false
+        var pending: IntRect? = null
+    }
+
+    private var small: Win? = null
+    private var big: Win? = null
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private var hiddenNow = false
+    private var showSmall = true
+    private var showBig = false
+    private var swap: Runnable? = null
     private val owner = OverlayOwner()
     private val anchor = MutableStateFlow<Anchor?>(null)
     private val landscape = MutableStateFlow(false)
@@ -88,7 +100,8 @@ class OverlayService : Service() {
             }.collect { hide ->
                 IslandBus.hidden.value = hide
                 IslandBus.diag("tampil", if (hide) "disembunyiin" else "ya")
-                root?.visibility = if (hide) View.GONE else View.VISIBLE
+                hiddenNow = hide
+                applyVisibility()
                 if (hide) IslandBus.expanded.value = false
             }
         }
@@ -128,9 +141,16 @@ class OverlayService : Service() {
         ServiceCompat.startForeground(this, Notifs.ONGOING_ID, Notifs.ongoing(this), type)
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     private fun attach() {
-        val view = TouchRoot(this) { IslandBus.expanded.value = false }
+        small = makeWindow(Role.Small) ?: run { stopSelf(); return }
+        big = makeWindow(Role.Big)
+        applyVisibility()
+        IslandBus.diag("jendela", if (big != null) "terpasang (2)" else "terpasang (kecil saja)")
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun makeWindow(role: Role): Win? {
+        val view = TouchRoot(this) { if (role == Role.Big) IslandBus.expanded.value = false }
         view.setViewTreeLifecycleOwner(owner)
         view.setViewTreeSavedStateRegistryOwner(owner)
         val compose = ComposeView(this).apply {
@@ -140,7 +160,9 @@ class OverlayService : Service() {
                 if (a != null) {
                     IslandOverlay(
                         anchor = a,
-                        onWindow = ::applyWindow,
+                        role = role,
+                        onWindow = { r -> applyWindow(role, r) },
+                        onBigWanted = ::setBigWanted,
                         onOpenApp = { media -> if (!media || !openMediaApp()) openApp(null) },
                         onCalibrate = { IslandBus.expanded.value = false; openApp(MainActivity.SCREEN_CALIBRATE) },
                     )
@@ -148,21 +170,22 @@ class OverlayService : Service() {
             }
         }
         view.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (role == Role.Big) view.visibility = View.GONE
 
-        @Suppress("DEPRECATION")
+        var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        if (role == Role.Big) flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val params = WindowManager.LayoutParams(
             1, 1,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            flags,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            title = "DriftdockIsland"
+            title = if (role == Role.Big) "DriftdockIslandBig" else "DriftdockIsland"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -173,23 +196,43 @@ class OverlayService : Service() {
             // Don't let the system push the window below the status bar.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
         }
-        // Set these BEFORE addView: Compose may ask for the first resize while addView is still running.
-        root = view
-        lp = params
-        runCatching { wm.addView(view, params) }.onFailure {
-            root = null
-            lp = null
-            IslandBus.diag("jendela", "GAGAL dipasang: ${it.javaClass.simpleName} ${it.message}")
-            stopSelf()
-            return
+        val win = Win(role, view, params)
+        // register before addView: Compose may ask for the first size while addView is still running
+        if (role == Role.Big) big = win else small = win
+        val ok = runCatching { wm.addView(view, params) }
+        if (ok.isFailure) {
+            if (role == Role.Big) big = null else small = null
+            IslandBus.diag("jendela ${role.name}", "GAGAL: ${ok.exceptionOrNull()?.javaClass?.simpleName}")
+            return null
         }
-        attached = true
-        IslandBus.diag("jendela", "terpasang")
-        pending?.let { pending = null; applyWindow(it) }
+        win.attached = true
+        win.pending?.let { win.pending = null; applyWindow(role, it) }
+        return win
     }
 
-    private var attached = false
-    private var pending: WindowBox? = null
+    /**
+     * Swap windows without a gap: show the incoming one first, hide the outgoing one a few
+     * frames later. Both draw the pill at the very same spot at that moment, so nothing flickers.
+     */
+    private fun setBigWanted(want: Boolean) {
+        swap?.let { ui.removeCallbacks(it) }
+        if (want) {
+            showBig = true
+            applyVisibility()
+            swap = Runnable { showSmall = false; applyVisibility() }
+        } else {
+            showSmall = true
+            applyVisibility()
+            swap = Runnable { showBig = false; applyVisibility() }
+        }
+        ui.postDelayed(swap!!, 60)
+    }
+
+    private fun applyVisibility() {
+        small?.root?.visibility = if (!hiddenNow && showSmall) View.VISIBLE else View.GONE
+        big?.root?.visibility = if (!hiddenNow && showBig) View.VISIBLE else View.GONE
+        if (hiddenNow) IslandBus.expanded.value = false
+    }
 
     /**
      * A 1px invisible, untouchable window that is laid out *inside* the system bars.
@@ -221,24 +264,22 @@ class OverlayService : Service() {
         if (runCatching { wm.addView(v, p) }.isSuccess) probe = v
     }
 
-    private fun applyWindow(b: WindowBox) {
-        val v = root
-        val p = lp
-        if (v == null || p == null || !attached) {
-            pending = b // not on screen yet; apply right after addView
+    private fun applyWindow(role: Role, r: IntRect) {
+        val win = (if (role == Role.Big) big else small) ?: return
+        if (!win.attached) {
+            win.pending = r // not on screen yet; apply right after addView
             return
         }
-        val screenW = anchor.value?.screenW ?: return
-        val w = b.width.coerceIn(1, screenW)
-        val h = b.height.coerceAtLeast(1)
-        val x = windowLeft(b.centerX, w, screenW)
-        if (p.x == x && p.y == b.top && p.width == w && p.height == h && v.width > 1) return
-        p.x = x
-        p.y = b.top
+        val p = win.lp
+        val w = r.width.coerceAtLeast(1)
+        val h = r.height.coerceAtLeast(1)
+        if (p.x == r.left && p.y == r.top && p.width == w && p.height == h) return
+        p.x = r.left
+        p.y = r.top
         p.width = w
         p.height = h
-        val res = runCatching { wm.updateViewLayout(v, p) }
-        IslandBus.diag("posisi", "x=$x y=${b.top} ${w}x$h" + (res.exceptionOrNull()?.let { " ERR ${it.javaClass.simpleName}" } ?: ""))
+        val res = runCatching { wm.updateViewLayout(win.root, p) }
+        IslandBus.diag("posisi ${if (role == Role.Big) "besar" else "kecil"}", "x=${r.left} y=${r.top} ${w}x$h" + (res.exceptionOrNull()?.let { " ERR ${it.javaClass.simpleName}" } ?: ""))
     }
 
     private fun openApp(screen: String?) {
@@ -274,8 +315,10 @@ class OverlayService : Service() {
         status?.stop()
         probe?.let { runCatching { wm.removeViewImmediate(it) } }
         probe = null
-        root?.let { runCatching { wm.removeViewImmediate(it) } }
-        root = null
+        swap?.let { ui.removeCallbacks(it) }
+        listOfNotNull(small, big).forEach { w -> runCatching { wm.removeViewImmediate(w.root) } }
+        small = null
+        big = null
         owner.stop()
         IslandBus.running.value = false
         IslandBus.hidden.value = false

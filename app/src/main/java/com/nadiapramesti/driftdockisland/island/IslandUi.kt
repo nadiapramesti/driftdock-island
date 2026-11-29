@@ -132,10 +132,24 @@ private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(r
  * (grow to fit both shapes first, shrink to the new shape after), so the pill
  * animates smoothly inside it without the window relayouting every frame.
  */
+enum class Role { Small, Big }
+
+/**
+ * One of the two island windows.
+ *
+ * Small: a fixed little window that only ever shows the resting pill (idle / music / timer).
+ * Big: a fixed large window where the pill grows into a flash or the panel and shrinks back.
+ *
+ * Neither window ever moves or resizes while animating (that is what made the pill slide on some
+ * phones). The service swaps which window is visible at the exact moment the big pill is back at
+ * the small pill's spot, so the swap is invisible.
+ */
 @Composable
 fun IslandOverlay(
     anchor: Anchor,
-    onWindow: (WindowBox) -> Unit,
+    role: Role,
+    onWindow: (IntRect) -> Unit,
+    onBigWanted: (Boolean) -> Unit,
     onOpenApp: (media: Boolean) -> Unit,
     onCalibrate: () -> Unit,
 ) {
@@ -153,13 +167,19 @@ fun IslandOverlay(
     val geo = remember(anchor, cfg.offsetXDp, cfg.offsetYDp, cfg.scale) { PillGeo(anchor, cfg) }
     val d = anchor.density
     val f = flash
-    val mode: Mode = when {
-        expanded -> Mode.Panel
-        f != null -> Mode.Pop(f)
+    val smallMode: Mode = when {
         cfg.featTimer && timer != null -> Mode.Live(LiveKind.Timer)
         cfg.featMedia && now?.playing == true -> Mode.Live(LiveKind.Music)
         else -> Mode.Idle
     }
+    val fullMode: Mode = when {
+        expanded -> Mode.Panel
+        f != null -> Mode.Pop(f)
+        else -> smallMode
+    }
+    val bigActive = fullMode is Mode.Pop || fullMode == Mode.Panel
+    val mode = if (role == Role.Small) smallMode else fullMode
+
     val showMedia = cfg.featMedia
     val showTimer = cfg.featTimer
     val showAgenda = cfg.featAgenda
@@ -173,51 +193,50 @@ fun IslandOverlay(
         is Mode.Pop -> geo.flashW to geo.flashH
         Mode.Panel -> geo.panelW to panelH
     }
-    val (tw, th) = sizeOf(mode)
-    val target = geo.rect(tw, th)
+    fun rectOf(m: Mode): Rect = sizeOf(m).let { (w, h) -> geo.rect(w, h) }
+    val target = rectOf(mode)
 
-    val anim = remember { Animatable(target, Rect.VectorConverter) }
-    val padX = 26 * d
+    // Fixed window for this role: big enough for every shape it will ever draw.
+    val padX = 22 * d
     val padTop = 6 * d
     val padBottom = 50 * d
-    val winTop = floor(geo.top - padTop)
-    val ax = geo.anchorX
-    // The window stays centred on [ax] with a fixed top; only its size changes.
-    // So nothing has to be re-offset when it resizes -> no sideways jump.
-    fun push(r: Rect) {
-        val half = max(abs(r.left - ax), abs(r.right - ax)) + padX
-        val w = ceil(half * 2).toInt().coerceAtMost(geo.screenW)
-        onWindow(WindowBox(ax, winTop.toInt(), w, ceil(r.bottom + padBottom - winTop).toInt()))
+    val shapes = if (role == Role.Small) {
+        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)))
+    } else {
+        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)), geo.rect(geo.flashW, geo.flashH), geo.rect(geo.panelW, panelH))
     }
-    // The window follows the pill frame by frame (instead of one big resize at the end), so a
-    // late window move can never show up as a visible slide.
+    val box = shapes.reduce { a, b -> a.union(b) }
+    val win = IntRect(
+        floor(box.left - padX).toInt().coerceAtLeast(0), floor(box.top - padTop).toInt(),
+        ceil(box.right + padX).toInt().coerceAtMost(geo.screenW), ceil(box.bottom + padBottom).toInt(),
+    )
+    LaunchedEffect(win) { onWindow(win) }
+
+    val anim = remember { Animatable(target, Rect.VectorConverter) }
     LaunchedEffect(target) { anim.animateTo(target, IslandSpring) }
-    LaunchedEffect(ax, winTop) {
-        snapshotFlow { anim.value }.collect { push(it) }
+    if (role == Role.Big) {
+        val want = bigActive || anim.isRunning
+        LaunchedEffect(want) { onBigWanted(want) }
     }
 
-    val modeNow by rememberUpdatedState(mode)
+    val modeNow by rememberUpdatedState(fullMode)
     val longPressOpensMedia by rememberUpdatedState(cfg.featMedia && now != null && !(cfg.featTimer && timer != null))
     val r = anim.value
     val wDp = with(dens) { r.width.toDp() }
     val hDp = with(dens) { r.height.toDp() }
     val shape = RoundedCornerShape((hDp / 2).coerceAtMost(30.dp))
     val idleHDp = with(dens) { geo.h.toDp() }
+    val resting = mode == Mode.Idle || mode is Mode.Live
 
-    LaunchedEffect(Unit) { IslandBus.diag("gambar", "compose jalan") }
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (constraints.maxWidth <= 1) {
-            LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(120)
-                push(anim.value.union(target))
-            }
-        }
-        SideEffect { IslandBus.diag("ukuran", "${constraints.maxWidth}x${constraints.maxHeight} · pil ${r.width.toInt()}x${r.height.toInt()} @${r.left.toInt()},${r.top.toInt()}") }
-        // measured against the window's *real* current width, so pill and window can never disagree
-        val winLeft = windowLeft(ax, constraints.maxWidth, geo.screenW)
+    if (role == Role.Small) {
+        LaunchedEffect(Unit) { IslandBus.diag("gambar", "compose jalan") }
+        SideEffect { IslandBus.diag("ukuran", "kecil ${win.width}x${win.height} · pil ${r.width.toInt()}x${r.height.toInt()}") }
+    }
+
+    Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
-                .offset { IntOffset((r.left - winLeft).roundToInt(), (r.top - winTop).roundToInt()) }
+                .offset { IntOffset((r.left - win.left).roundToInt(), (r.top - win.top).roundToInt()) }
                 .size(wDp, hDp + 40.dp) // invisible tap strip under the pill: the status bar eats taps on the pill itself on some phones
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -237,9 +256,9 @@ fun IslandOverlay(
             Box(
                 Modifier
                     .size(wDp, hDp)
-                    .shadow(if (mode == Mode.Idle || mode is Mode.Live) 0.dp else 22.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                    .shadow(if (resting) 0.dp else 22.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(shape)
-                    .pillSurface(cfg.pillStyle, small = mode == Mode.Idle || mode is Mode.Live, shape = shape)
+                    .pillSurface(cfg.pillStyle, small = resting, shape = shape)
                     .then(if (calibrating) Modifier.border(1.5.dp, accent, shape) else Modifier),
             ) {
                 AnimatedContent(
