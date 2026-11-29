@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -176,7 +177,7 @@ fun IslandOverlay(
     val target = geo.rect(tw, th)
 
     val anim = remember { Animatable(target, Rect.VectorConverter) }
-    val padX = 18 * d
+    val padX = 26 * d
     val padTop = 6 * d
     val padBottom = 50 * d
     val winTop = floor(geo.top - padTop)
@@ -188,12 +189,11 @@ fun IslandOverlay(
         val w = ceil(half * 2).toInt().coerceAtMost(geo.screenW)
         onWindow(WindowBox(ax, winTop.toInt(), w, ceil(r.bottom + padBottom - winTop).toInt()))
     }
-    // Grow the window to fit both shapes, animate the pill inside it, then shrink to the new shape.
-    LaunchedEffect(target, ax, winTop) {
-        push(anim.value.union(target))
-        withFrameNanos { }
-        anim.animateTo(target, IslandSpring)
-        push(target)
+    // The window follows the pill frame by frame (instead of one big resize at the end), so a
+    // late window move can never show up as a visible slide.
+    LaunchedEffect(target) { anim.animateTo(target, IslandSpring) }
+    LaunchedEffect(ax, winTop) {
+        snapshotFlow { anim.value }.collect { push(it) }
     }
 
     val modeNow by rememberUpdatedState(mode)
