@@ -94,6 +94,39 @@ object MediaHub {
         }
     }
 
+    /**
+     * Second route in: every media notification carries its session token, so we can attach to
+     * the player straight from the notification even when getActiveSessions() comes back empty
+     * (happens on some ROMs, e.g. ColorOS/HyperOS).
+     */
+    fun addToken(ctx: Context, token: android.media.session.MediaSession.Token) {
+        if (appCtx == null) appCtx = ctx.applicationContext
+        if (callbacks.keys.any { it.sessionToken == token }) {
+            refresh()
+            return
+        }
+        val c = runCatching { MediaController(ctx.applicationContext, token) }.getOrNull() ?: return
+        val cb = object : MediaController.Callback() {
+            override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
+            override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
+            override fun onSessionDestroyed() {
+                callbacks.remove(c)?.let { c.unregisterCallback(it) }
+                refresh()
+            }
+        }
+        c.registerCallback(cb, main)
+        callbacks[c] = cb
+        refresh()
+    }
+
+    /** Re-ask Android for sessions (cheap); used when the app/service comes back to the front. */
+    fun resync() {
+        val m = msm ?: return
+        val ctx = appCtx ?: return
+        runCatching { bind(m.getActiveSessions(ComponentName(ctx, MediaListener::class.java))) }
+            .onFailure { IslandBus.diag("musik", "DITOLAK: ${it.javaClass.simpleName}") }
+    }
+
     fun stop() {
         runCatching { msm?.removeOnActiveSessionsChangedListener(sessionsListener) }
         callbacks.forEach { (c, cb) -> c.unregisterCallback(cb) }
@@ -103,8 +136,9 @@ object MediaHub {
     }
 
     private fun bind(list: List<MediaController>) {
+        // only forget sessions that are really gone (no playback state at all)
         val tokens = list.map { it.sessionToken }.toSet()
-        callbacks.keys.filter { it.sessionToken !in tokens }.forEach { c ->
+        callbacks.keys.filter { it.sessionToken !in tokens && it.playbackState == null }.forEach { c ->
             callbacks.remove(c)?.let { c.unregisterCallback(it) }
         }
         for (c in list) {

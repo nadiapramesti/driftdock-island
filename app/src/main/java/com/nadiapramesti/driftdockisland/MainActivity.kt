@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Perms.refresh(this)
+        com.nadiapramesti.driftdockisland.media.MediaHub.resync()
         if (Perms.state.value.listener && !MediaListener.connected.value) {
             runCatching { NotificationListenerService.requestRebind(ComponentName(this, MediaListener::class.java)) }
         }

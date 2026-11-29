@@ -14,6 +14,8 @@ class MediaListener : NotificationListenerService() {
         connected.value = true
         com.nadiapramesti.driftdockisland.island.IslandBus.diag("musik", "tersambung")
         MediaHub.start(this)
+        // pick up players that were already playing before we connected
+        runCatching { activeNotifications?.forEach { feedToken(it) } }
     }
 
     override fun onListenerDisconnected() {
@@ -26,6 +28,7 @@ class MediaListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
         sbn ?: return
+        feedToken(sbn)
         val ranking = Ranking()
         val r = if (rankingMap?.getRanking(sbn.key, ranking) == true) ranking else null
         runCatching { NotifHub.posted(this, sbn, r) }
@@ -34,6 +37,14 @@ class MediaListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn ?: return
         runCatching { NotifHub.removed(this, sbn) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun feedToken(sbn: StatusBarNotification) {
+        if (sbn.packageName == packageName) return
+        val t = sbn.notification?.extras?.getParcelable<android.media.session.MediaSession.Token>(android.app.Notification.EXTRA_MEDIA_SESSION)
+            ?: return
+        MediaHub.addToken(this, t)
     }
 
     companion object {
