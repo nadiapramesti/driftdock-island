@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +75,7 @@ import com.nadiapramesti.driftdockisland.data.Prefs
 import com.nadiapramesti.driftdockisland.media.MediaHub
 import com.nadiapramesti.driftdockisland.media.MediaListener
 import com.nadiapramesti.driftdockisland.media.NowPlaying
+import com.nadiapramesti.driftdockisland.system.Torch
 import com.nadiapramesti.driftdockisland.timer.TimerEngine
 import com.nadiapramesti.driftdockisland.timer.TimerKind
 import com.nadiapramesti.driftdockisland.timer.TimerState
@@ -221,6 +223,7 @@ fun IslandOverlay(
 
     val modeNow by rememberUpdatedState(fullMode)
     val longPressOpensMedia by rememberUpdatedState(cfg.featMedia && now != null && !(cfg.featTimer && timer != null))
+    val swipeOn by rememberUpdatedState(cfg.swipeMusic && cfg.featMedia && now != null)
     val r = anim.value
     val wDp = with(dens) { r.width.toDp() }
     val hDp = with(dens) { r.height.toDp() }
@@ -238,6 +241,25 @@ fun IslandOverlay(
             Modifier
                 .offset { IntOffset((r.left - win.left).roundToInt(), (r.top - win.top).roundToInt()) }
                 .size(wDp, hDp + 40.dp) // invisible tap strip under the pill: the status bar eats taps on the pill itself on some phones
+                .pointerInput(Unit) {
+                    var total = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = {
+                            val th = 36.dp.toPx()
+                            if (swipeOn && total < -th) {
+                                MediaHub.next()
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (swipeOn && total > th) {
+                                MediaHub.prev()
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                    ) { change, dx ->
+                        total += dx
+                        change.consume()
+                    }
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = {
@@ -285,6 +307,7 @@ fun IslandOverlay(
                         }
                     }
                 }
+                if (resting) CameraRing(geo, r, cfg, timer, now, accent)
             }
         }
     }
@@ -404,10 +427,7 @@ private fun PanelContent(
             AgendaSection()
             Spacer(Modifier.height(12.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IslandAction("Buka app", Ic.Open, accent, onOpenApp)
-            IslandAction("Atur posisi", Ic.Target, accent, onCalibrate)
-        }
+        Shortcuts(accent, onOpenApp, onCalibrate)
     }
 }
 
@@ -702,3 +722,103 @@ fun Modifier.pillSurface(style: Int, small: Boolean, shape: androidx.compose.ui.
                 shape,
             )
     }
+
+/** Little quick-action row at the bottom of the panel. */
+@Composable
+private fun Shortcuts(accent: Color, onOpenApp: () -> Unit, onCalibrate: () -> Unit) {
+    val ctx = LocalContext.current
+    val torchOn by Torch.on.collectAsState()
+    val audio = remember { ctx.getSystemService(android.media.AudioManager::class.java) }
+    var ringer by remember { mutableStateOf(audio.ringerMode) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (Torch.available) Shortcut(Ic.Torch, torchOn, accent) { Torch.toggle() }
+        Shortcut(Ic.Camera, false, accent) {
+            IslandBus.expanded.value = false
+            runCatching {
+                ctx.startActivity(
+                    Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+        Shortcut(if (ringer == android.media.AudioManager.RINGER_MODE_NORMAL) Ic.Bell else Ic.Vibrate, ringer != android.media.AudioManager.RINGER_MODE_NORMAL, accent) {
+            val next = if (ringer == android.media.AudioManager.RINGER_MODE_NORMAL) android.media.AudioManager.RINGER_MODE_VIBRATE else android.media.AudioManager.RINGER_MODE_NORMAL
+            runCatching { audio.ringerMode = next }
+            ringer = audio.ringerMode
+        }
+        Shortcut(Ic.Target, false, accent, onCalibrate)
+        Shortcut(Ic.Open, false, accent, onOpenApp)
+    }
+}
+
+@Composable
+private fun RowScope.Shortcut(icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, accent: Color, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Box(
+        Modifier
+            .weight(1f)
+            .height(46.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (active) accent else Color.White.copy(alpha = 0.09f))
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = if (active) Color(0xFF1C1206) else Color.White, modifier = Modifier.size(19.dp))
+    }
+}
+
+/**
+ * Thin ring hugging the camera lens: timer left > song progress > battery (auto),
+ * or battery only. Lives inside the resting pill.
+ */
+@Composable
+private fun CameraRing(
+    geo: PillGeo,
+    r: Rect,
+    cfg: com.nadiapramesti.driftdockisland.data.Config,
+    timer: TimerState?,
+    now: NowPlaying?,
+    accent: Color,
+) {
+    if (!geo.hasLens || cfg.ringMode == 2) return
+    val battery by IslandBus.battery.collectAsState()
+    val auto = cfg.ringMode == 0
+    val t = if (auto && cfg.featTimer) timer else null
+    val timerLeft = rememberTimerLeft(t)
+    val musicOn = auto && t == null && cfg.featMedia && now != null && now.playing && now.durationMs > 0
+    var musicPos by remember { mutableStateOf(0L) }
+    LaunchedEffect(musicOn, now) {
+        while (musicOn && now != null) {
+            musicPos = now.positionNow()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val b = battery
+    val pick: Pair<Float, Color>? = when {
+        t != null && t.totalMs > 0 -> (1f - timerLeft.toFloat() / t.totalMs) to timerColor(t.kind, accent)
+        musicOn && now != null -> (musicPos.toFloat() / now.durationMs) to accent
+        b != null -> (b.pct / 100f) to when {
+            b.charging -> Ink.Good
+            b.pct <= 20 -> Ink.Warn
+            else -> Color.White.copy(alpha = 0.78f)
+        }
+        else -> null
+    }
+    if (pick == null) return
+    val frac by androidx.compose.animation.core.animateFloatAsState(pick.first.coerceIn(0f, 1f), tween(700), label = "ring")
+    val color = pick.second
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val c = androidx.compose.ui.geometry.Offset(geo.lensCx - r.left, geo.lensCy - r.top)
+        val rad = geo.ringR
+        val sw = 2.2.dp.toPx()
+        drawCircle(Color.White.copy(alpha = 0.10f), rad, c, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+        drawArc(
+            color, -90f, 360f * frac, false,
+            topLeft = androidx.compose.ui.geometry.Offset(c.x - rad, c.y - rad),
+            size = androidx.compose.ui.geometry.Size(rad * 2, rad * 2),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
+    }
+}

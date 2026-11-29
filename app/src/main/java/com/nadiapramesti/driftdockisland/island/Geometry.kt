@@ -75,7 +75,7 @@ object Geometry {
 class PillGeo(private val a: Anchor, c: Config) {
     private val d = a.density
     /** The lens itself: cutout boxes are often taller than the hole (they reach the screen edge). */
-    private val lens: Float = if (a.hasCutout) min(a.camW, a.camH) else 0f
+    val lens: Float = if (a.hasCutout) min(a.camW, a.camH) else 0f
     val h: Float = clamp(lens + 5 * d, 26 * d, 34 * d) * c.scale
     val idleW: Float = max(lens + 1.9f * h, 2.6f * h)
     val compactW: Float = idleW + 1.9f * h
@@ -84,9 +84,13 @@ class PillGeo(private val a: Anchor, c: Config) {
     val panelW: Float = min(a.screenW - 20 * d, 380 * d)
     val cx: Float = a.cx + c.offsetXDp * d
     /** Centre the pill on the lens: for a box touching the top edge the lens sits at its bottom. */
-    private val lensCy: Float = if (a.hasCutout && a.camH > a.camW * 1.2f) a.cy + (a.camH - a.camW) / 2f - (a.camH - a.camW) / 4f else a.cy
+    val lensCy: Float = if (a.hasCutout && a.camH > a.camW * 1.2f) a.cy + (a.camH - a.camW) / 2f - (a.camH - a.camW) / 4f else a.cy
     val top: Float = max(lensCy - h / 2f, 1 * d) + c.offsetYDp * d
     val edge: Float = 10 * d
+    val hasLens: Boolean = a.hasCutout
+    /** The lens never moves with the user's nudges; only the pill does. */
+    val lensCx: Float = a.cx
+    val ringR: Float = lens * 0.42f + 3 * d
 
     /** Fixed horizontal anchor of the overlay window: the panel's centre. Never moves while animating. */
     val anchorX: Float get() = clamp(cx, panelW / 2f + edge, a.screenW - panelW / 2f - edge)

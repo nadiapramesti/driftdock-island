@@ -85,6 +85,7 @@ class OverlayService : Service() {
         attach()
         IslandBus.running.value = true
         status = StatusWatcher(this).also { it.start() }
+        com.nadiapramesti.driftdockisland.system.Torch.init(this)
         attachProbe()
 
         scope.launch {
@@ -313,6 +314,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         scope.cancel()
         status?.stop()
+        com.nadiapramesti.driftdockisland.system.Torch.release()
         probe?.let { runCatching { wm.removeViewImmediate(it) } }
         probe = null
         swap?.let { ui.removeCallbacks(it) }

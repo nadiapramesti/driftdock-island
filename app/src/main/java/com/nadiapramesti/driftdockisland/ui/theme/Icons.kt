@@ -69,5 +69,11 @@ object Ic {
     val Close = stroke("close", "M6 6l12 12", "M18 6L6 18")
     val Trash = stroke("trash", "M4 7h16", "M9 7V4.5h6V7", "M6.5 7l1 13h9l1-13")
     val Repeat = stroke("repeat", "M4 11V9a3 3 0 0 1 3-3h13", "M17 3l3 3-3 3", "M20 13v2a3 3 0 0 1-3 3H4", "M7 21l-3-3 3-3")
+    val Torch = stroke("torch", "M8 3h8l-1.5 5h-5L8 3z", "M9.5 8h5v3.5l-1 9.5h-3l-1-9.5V8z", "M12 12.5v2.5")
+    val Camera = stroke("camera", "M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z", "M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z")
+    val Ring = stroke("ring", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 3a9 9 0 0 1 9 9")
+    val Download = stroke("download", "M12 4v11", "M7 10.5l5 5 5-5", "M5 20h14")
+    val Chat = stroke("chat", "M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-4.5 3.5V17H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z")
+    val Swipe = stroke("swipe", "M4 12h16", "M8 8l-4 4 4 4", "M16 8l4 4-4 4")
     val Gear = stroke("gear", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z")
 }

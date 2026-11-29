@@ -120,6 +120,21 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
         Spacer(Modifier.height(12.dp))
 
         Panel {
+            Text("Cincin kamera", style = T.h3, color = Ink.Text)
+            Text("Lingkaran tipis di sekeliling lensa: sisa timer, progress lagu, atau baterai.", style = T.small, color = Ink.Muted)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Otomatis" to 0, "Baterai" to 1, "Mati" to 2).forEach { (label, v) ->
+                    Segment(label, cfg.ringMode == v, Modifier.weight(1f)) { Prefs.update { it.copy(ringMode = v) } }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Divider()
+            Toggle(Ic.Swipe, "Geser buat ganti lagu", "Geser kiri/kanan di bawah pil = lagu berikutnya/sebelumnya", cfg.swipeMusic) { v -> Prefs.update { it.copy(swipeMusic = v) } }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
             Text("Perilaku", style = T.h3, color = Ink.Text)
             Spacer(Modifier.height(6.dp))
             Toggle(Ic.Layers, "Sembunyi pas fullscreen", "Game & video layar penuh nggak ketutupan", cfg.hideFullscreen) { v -> Prefs.update { it.copy(hideFullscreen = v) } }
@@ -211,5 +226,19 @@ private fun StyleOption(label: String, style: Int, selected: Boolean, modifier: 
         }
         Spacer(Modifier.height(12.dp))
         Text(label, style = T.small.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)), color = if (selected) Ink.Text else Ink.Muted)
+    }
+}
+
+@Composable
+private fun Segment(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    Box(
+        modifier.height(44.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (selected) accent.copy(alpha = 0.16f) else Ink.Surface2)
+            .border(1.dp, if (selected) accent else Ink.Line, RoundedCornerShape(14.dp))
+            .press(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = T.small.copy(fontSize = 13.5.sp), color = if (selected) Ink.Text else Ink.Muted)
     }
 }

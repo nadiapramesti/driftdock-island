@@ -18,6 +18,15 @@ data class Config(
     val accent: Int = DEFAULT_ACCENT,
     /** 0 = Kaca (glassy, default), 1 = Hitam pekat (solid black, like the Windows notch). */
     val pillStyle: Int = 0,
+    /** Camera ring: 0 = otomatis (timer > lagu > baterai), 1 = baterai, 2 = mati. */
+    val ringMode: Int = 0,
+    val fxCharge: Boolean = true,
+    val fxEdge: Boolean = true,
+    val notifPill: Boolean = true,
+    /** Show the message text in the pill (off = only app + sender). */
+    val notifContent: Boolean = false,
+    val progressPill: Boolean = true,
+    val swipeMusic: Boolean = true,
     val featMedia: Boolean = true,
     val featTimer: Boolean = true,
     val featAgenda: Boolean = true,
@@ -59,6 +68,13 @@ object Prefs {
             scale = sp.getFloat("scale", d.scale),
             accent = sp.getInt("accent", d.accent),
             pillStyle = sp.getInt("pillStyle", d.pillStyle),
+            ringMode = sp.getInt("ringMode", d.ringMode),
+            fxCharge = sp.getBoolean("fxCharge", d.fxCharge),
+            fxEdge = sp.getBoolean("fxEdge", d.fxEdge),
+            notifPill = sp.getBoolean("notifPill", d.notifPill),
+            notifContent = sp.getBoolean("notifContent", d.notifContent),
+            progressPill = sp.getBoolean("progressPill", d.progressPill),
+            swipeMusic = sp.getBoolean("swipeMusic", d.swipeMusic),
             featMedia = sp.getBoolean("featMedia", d.featMedia),
             featTimer = sp.getBoolean("featTimer", d.featTimer),
             featAgenda = sp.getBoolean("featAgenda", d.featAgenda),
@@ -79,6 +95,13 @@ object Prefs {
             .putFloat("scale", c.scale)
             .putInt("accent", c.accent)
             .putInt("pillStyle", c.pillStyle)
+            .putInt("ringMode", c.ringMode)
+            .putBoolean("fxCharge", c.fxCharge)
+            .putBoolean("fxEdge", c.fxEdge)
+            .putBoolean("notifPill", c.notifPill)
+            .putBoolean("notifContent", c.notifContent)
+            .putBoolean("progressPill", c.progressPill)
+            .putBoolean("swipeMusic", c.swipeMusic)
             .putBoolean("featMedia", c.featMedia)
             .putBoolean("featTimer", c.featTimer)
             .putBoolean("featAgenda", c.featAgenda)

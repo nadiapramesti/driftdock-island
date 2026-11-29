@@ -24,6 +24,8 @@ data class Flash(
     val key: Long = System.nanoTime(),
 )
 
+data class BatteryInfo(val pct: Int, val charging: Boolean)
+
 /** In-process state shared by the overlay, the notification listener and the app screens. */
 object IslandBus {
     val running = MutableStateFlow(false)
@@ -32,6 +34,7 @@ object IslandBus {
     val calibrating = MutableStateFlow(false)
     /** True while the pill is auto-hidden (landscape / fullscreen app). */
     val hidden = MutableStateFlow(false)
+    val battery = MutableStateFlow<BatteryInfo?>(null)
     /** Last time the pill itself received a tap (used by the touch test on the calibration screen). */
     val lastTap = MutableStateFlow(0L)
 

@@ -69,6 +69,7 @@ class StatusWatcher(private val ctx: Context) {
                 }
                 Intent.ACTION_BATTERY_CHANGED -> {
                     val (pct, charging) = parse(i) ?: return
+                    IslandBus.battery.value = com.nadiapramesti.driftdockisland.island.BatteryInfo(pct, charging)
                     if (lastPct > 20 && pct <= 20 && !charging) {
                         pop(Flash("Baterai lemah", "Colok charger yuk", Ic.Battery, value = "$pct%", bar = pct / 100f, tone = Tone.Warn), 4000)
                     }
@@ -146,7 +147,11 @@ class StatusWatcher(private val ctx: Context) {
     }
 
     fun start() {
-        battery()?.let { (p, c) -> lastPct = p; lastCharging = c }
+        battery()?.let { (p, c) ->
+            lastPct = p
+            lastCharging = c
+            IslandBus.battery.value = com.nadiapramesti.driftdockisland.island.BatteryInfo(p, c)
+        }
         lastVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         lastRinger = audio.ringerMode
         offline = cm.activeNetwork == null
