@@ -16,6 +16,7 @@ import com.nadiapramesti.driftdockisland.island.IslandBus
 import com.nadiapramesti.driftdockisland.island.ProgressInfo
 import com.nadiapramesti.driftdockisland.island.CallInfo
 import com.nadiapramesti.driftdockisland.island.LiveInfo
+import com.nadiapramesti.driftdockisland.island.ReplyTarget
 import com.nadiapramesti.driftdockisland.island.Tone
 import com.nadiapramesti.driftdockisland.ui.theme.Ic
 
@@ -149,7 +150,15 @@ object NotifHub {
         recent[sig] = now
 
         val app = appName(ctx, sbn.packageName)
-        if (cfg.notifPill && !IslandBus.expanded.value) {
+        val replyAction = n.actions.orEmpty().firstOrNull { a ->
+            a.remoteInputs?.any { it.allowFreeFormInput } == true && a.actionIntent != null
+        }
+        val replyTarget = if (cfg.quickReply && replyAction != null) {
+            ReplyTarget(sbn.key, app, title.ifEmpty { app }, text, appIcon(ctx, sbn.packageName), replyAction, n.contentIntent)
+        } else {
+            null
+        }
+        if (cfg.notifPill && !IslandBus.expanded.value && IslandBus.reply.value == null) {
             IslandBus.pop(
                 Flash(
                     title = title.ifEmpty { app },
@@ -158,8 +167,9 @@ object NotifHub {
                     icon = Ic.Chat,
                     tone = Tone.Neutral,
                     tap = n.contentIntent,
+                    reply = replyTarget,
                 ),
-                3800,
+                if (replyTarget != null) 5000 else 3800,
             )
         }
         if (cfg.fxEdge) {
@@ -168,6 +178,16 @@ object NotifHub {
             IslandBus.fx(Fx.Edge(color))
         }
     }
+
+    /** Fill the notification's RemoteInput and fire its Reply action (same as replying from the shade). */
+    fun sendReply(ctx: Context, t: ReplyTarget, message: String): Boolean = runCatching {
+        val inputs = t.action.remoteInputs ?: return false
+        val intent = android.content.Intent()
+        val results = android.os.Bundle()
+        inputs.forEach { results.putCharSequence(it.resultKey, message) }
+        android.app.RemoteInput.addResultsToIntent(inputs, intent, results)
+        t.action.actionIntent.send(ctx, 0, intent)
+    }.isSuccess
 
     fun removed(ctx: Context, sbn: StatusBarNotification) {
         if (IslandBus.call.value?.key == sbn.key) IslandBus.call.value = null

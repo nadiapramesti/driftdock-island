@@ -157,6 +157,8 @@ fun SettingsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
             if (cfg.notifPill) {
                 Divider()
                 Toggle(Ic.Lock, "Tampilkan isi pesan", "Mati = cuma nama pengirim (lebih privat)", cfg.notifContent) { v -> Prefs.update { it.copy(notifContent = v) } }
+                Divider()
+                Toggle(Ic.Send, "Balas dari pil", "Tap notif chat di pil → ketik balasan langsung tanpa buka app", cfg.quickReply) { v -> Prefs.update { it.copy(quickReply = v) } }
                 Spacer(Modifier.height(8.dp))
                 NoDoubleTip()
             }

@@ -112,6 +112,7 @@ class OverlayService : Service() {
             }
         }
         scope.launch { IslandBus.fx.collect { showFx(it) } }
+        scope.launch { IslandBus.reply.collect { setBigFocusable(it != null) } }
         scope.launch {
             delay(450)
             IslandBus.pop(Flash("Driftdock Island aktif", "Tap pil buat buka panel", Ic.Island, tone = Tone.Accent), 2400)
@@ -157,7 +158,12 @@ class OverlayService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun makeWindow(role: Role): Win? {
-        val view = TouchRoot(this) { if (role == Role.Big) IslandBus.expanded.value = false }
+        val view = TouchRoot(this) {
+            if (role == Role.Big) {
+                IslandBus.expanded.value = false
+                IslandBus.reply.value = null
+            }
+        }
         view.setViewTreeLifecycleOwner(owner)
         view.setViewTreeSavedStateRegistryOwner(owner)
         val compose = ComposeView(this).apply {
@@ -234,6 +240,17 @@ class OverlayService : Service() {
             swap = Runnable { showBig = false; applyVisibility() }
         }
         ui.postDelayed(swap!!, 60)
+    }
+
+    /** The big window only takes keyboard focus while you're typing a reply. */
+    private fun setBigFocusable(on: Boolean) {
+        val w = big ?: return
+        val p = w.lp
+        val nf = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        p.flags = if (on) p.flags and nf.inv() else p.flags or nf
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or
+            (if (on) WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE else WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+        if (w.attached) runCatching { wm.updateViewLayout(w.root, p) }
     }
 
     private var fxView: View? = null
@@ -426,6 +443,14 @@ class OverlayService : Service() {
                 return true
             }
             return super.dispatchTouchEvent(ev)
+        }
+
+        override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                if (event.action == android.view.KeyEvent.ACTION_UP) onOutside()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
         }
     }
 

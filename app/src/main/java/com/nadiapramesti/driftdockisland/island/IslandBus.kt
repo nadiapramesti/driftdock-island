@@ -23,6 +23,8 @@ data class Flash(
     val tint: Color? = null,
     /** Tapping the pill while this flash shows opens this (e.g. the chat that just arrived). */
     val tap: android.app.PendingIntent? = null,
+    /** If set, tapping opens an inline reply box instead of the app. */
+    val reply: ReplyTarget? = null,
     val key: Long = System.nanoTime(),
 )
 
@@ -55,6 +57,17 @@ data class LiveInfo(
     val open: android.app.PendingIntent?,
 )
 
+/** A chat that can be answered from the pill through the notification's own "Reply" action. */
+data class ReplyTarget(
+    val key: String,
+    val app: String,
+    val sender: String,
+    val text: String,
+    val icon: Bitmap?,
+    val action: android.app.Notification.Action,
+    val open: android.app.PendingIntent?,
+)
+
 /** Full-screen one-shot effects. */
 sealed interface Fx {
     data class Charge(val pct: Int) : Fx
@@ -73,6 +86,7 @@ object IslandBus {
     val progress = MutableStateFlow<ProgressInfo?>(null)
     val call = MutableStateFlow<CallInfo?>(null)
     val live = MutableStateFlow<LiveInfo?>(null)
+    val reply = MutableStateFlow<ReplyTarget?>(null)
 
     private val fxRequests = MutableSharedFlow<Fx>(extraBufferCapacity = 4)
     val fx: SharedFlow<Fx> = fxRequests

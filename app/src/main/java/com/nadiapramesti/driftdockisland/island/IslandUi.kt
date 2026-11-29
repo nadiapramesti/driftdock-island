@@ -80,6 +80,8 @@ import com.nadiapramesti.driftdockisland.data.Prefs
 import com.nadiapramesti.driftdockisland.media.MediaHub
 import com.nadiapramesti.driftdockisland.media.MediaListener
 import com.nadiapramesti.driftdockisland.media.NowPlaying
+import com.nadiapramesti.driftdockisland.media.NotifHub
+import androidx.compose.ui.focus.focusRequester
 import com.nadiapramesti.driftdockisland.system.Torch
 import com.nadiapramesti.driftdockisland.timer.TimerEngine
 import com.nadiapramesti.driftdockisland.timer.TimerKind
@@ -118,6 +120,10 @@ sealed interface Mode {
 
     data class Call(val c: CallInfo) : Mode {
         override val key: String get() = "call-${c.key}"
+    }
+
+    data class Reply(val t: ReplyTarget) : Mode {
+        override val key: String get() = "reply-${t.key}"
     }
 
     data object Panel : Mode {
@@ -182,6 +188,7 @@ fun IslandOverlay(
     val stopwatch by Stopwatch.state.collectAsState()
     val call by IslandBus.call.collectAsState()
     val live by IslandBus.live.collectAsState()
+    val reply by IslandBus.reply.collectAsState()
     val coverTint = now?.tint?.takeIf { cfg.coverAccent && cfg.featMedia && now?.playing == true }
     val accent by androidx.compose.animation.animateColorAsState(
         if (coverTint != null) Color(coverTint) else Color(cfg.accent), tween(600), label = "accent",
@@ -202,13 +209,15 @@ fun IslandOverlay(
         cfg.featMedia && now?.playing == true -> Mode.Live(LiveKind.Music)
         else -> Mode.Idle
     }
+    val rp = reply
     val fullMode: Mode = when {
+        rp != null -> Mode.Reply(rp)
         expanded -> Mode.Panel
         cfg.featCalls && c != null && c.incoming -> Mode.Call(c)
         f != null -> Mode.Pop(f)
         else -> smallMode
     }
-    val bigActive = fullMode is Mode.Pop || fullMode == Mode.Panel || fullMode is Mode.Call
+    val bigActive = fullMode is Mode.Pop || fullMode == Mode.Panel || fullMode is Mode.Call || fullMode is Mode.Reply
     val mode = if (role == Role.Small) smallMode else fullMode
 
     val showMedia = cfg.featMedia
@@ -226,6 +235,7 @@ fun IslandOverlay(
         is Mode.Live -> (if (m.kind == LiveKind.Activity) geo.liveW else geo.compactW) to geo.h
         is Mode.Pop -> geo.flashW to geo.flashH
         is Mode.Call -> geo.flashW to geo.flashH
+        is Mode.Reply -> geo.panelW to geo.h + REPLY_H * d
         Mode.Panel -> geo.panelW to panelH
     }
     fun rectOf(m: Mode): Rect = sizeOf(m).let { (w, h) -> geo.rect(w, h) }
@@ -241,7 +251,7 @@ fun IslandOverlay(
     val shapes = if (role == Role.Small) {
         listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)), rectOf(Mode.Live(LiveKind.Activity)))
     } else {
-        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)), rectOf(Mode.Live(LiveKind.Activity)), geo.rect(geo.flashW, geo.flashH), geo.rect(geo.panelW, panelH))
+        listOf(rectOf(Mode.Idle), rectOf(Mode.Live(LiveKind.Music)), rectOf(Mode.Live(LiveKind.Activity)), geo.rect(geo.flashW, geo.flashH), geo.rect(geo.panelW, panelH), geo.rect(geo.panelW, geo.h + REPLY_H * d))
     }
     val box = shapes.reduce { a, b -> a.union(b) }
     val win = IntRect(
@@ -304,6 +314,13 @@ fun IslandOverlay(
                             IslandBus.lastTap.value = System.currentTimeMillis()
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val mn = modeNow
+                            val rt = (mn as? Mode.Pop)?.f?.reply
+                            if (rt != null) {
+                                IslandBus.flash.value = null
+                                IslandBus.reply.value = rt
+                                return@detectTapGestures
+                            }
+                            if (mn is Mode.Reply) return@detectTapGestures
                             val pi = when {
                                 mn is Mode.Pop -> mn.f.tap
                                 mn is Mode.Live && mn.kind == LiveKind.Call -> callNow?.open
@@ -357,6 +374,7 @@ fun IslandOverlay(
                             }
                             is Mode.Pop -> FlashContent(m.f, accent, idleHDp)
                             is Mode.Call -> CallContent(m.c, idleHDp, onOpenIntent)
+                            is Mode.Reply -> ReplyContent(m.t, accent, idleHDp, onOpenIntent)
                             Mode.Panel -> PanelContent(
                                 accent, idleHDp, if (showMedia) now else null, showMedia, listenerOn, showTimer, timer, showAgenda, showControls, stopwatch, showLive, live,
                                 onOpenApp = { onOpenApp(false) }, onCalibrate = onCalibrate,
@@ -1165,5 +1183,98 @@ private fun LiveSection(l: LiveInfo?, accent: Color) {
             Text(listOf(l.text, l.app).filter { it.isNotBlank() }.joinToString(" · "), style = T.small.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Ic.Arrow, null, tint = accent, modifier = Modifier.size(16.dp))
+    }
+}
+
+const val REPLY_H = 150
+
+/** Inline reply: the message, a text box (keyboard opens), send. */
+@Composable
+private fun ReplyContent(t: ReplyTarget, accent: Color, cameraBand: Dp, onOpenIntent: (android.app.PendingIntent) -> Boolean) {
+    val ctx = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    var msg by remember(t.key) { mutableStateOf("") }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(t.key) {
+        kotlinx.coroutines.delay(250) // let the window become focusable first
+        runCatching { focus.requestFocus() }
+        keyboard?.show()
+    }
+    fun send() {
+        val m = msg.trim()
+        if (m.isEmpty()) return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        val ok = NotifHub.sendReply(ctx, t, m)
+        IslandBus.reply.value = null
+        IslandBus.pop(
+            if (ok) Flash("Terkirim ke ${t.sender}", m, Ic.Check, tone = Tone.Good)
+            else Flash("Gagal ngirim", "Buka ${t.app} buat balas", Ic.Close, tone = Tone.Warn),
+            1800,
+        )
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().height(cameraBand).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.app, style = T.small.copy(fontSize = 12.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(600)), color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))
+                    .clickable { IslandBus.reply.value = null },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ic.Close, null, tint = Color.White, modifier = Modifier.size(13.dp)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.Top) {
+            if (t.icon != null) {
+                Image(t.icon.asImageBitmap(), null, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
+                Spacer(Modifier.width(10.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(t.sender, style = T.h3.copy(fontSize = 14.5.sp, lineHeight = 18.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.text, style = T.small.copy(fontSize = 13.sp, lineHeight = 17.sp), color = Color.White.copy(alpha = 0.7f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.height(30.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))
+                    .clickable {
+                        IslandBus.reply.value = null
+                        t.open?.let { onOpenIntent(it) }
+                    }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Buka", style = T.small.copy(fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(650)), color = Color.White) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = msg,
+                onValueChange = { msg = it.take(1000) },
+                singleLine = true,
+                textStyle = T.body.copy(color = Color.White, fontSize = 15.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Send,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send() }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f))
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (msg.isEmpty()) Text("Ketik balasan… (contoh: otw 5 menit)", style = T.body.copy(fontSize = 15.sp), color = Color.White.copy(alpha = 0.4f), maxLines = 1)
+                        inner()
+                    }
+                },
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(if (msg.isBlank()) Color.White.copy(alpha = 0.15f) else accent)
+                    .clickable { send() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ic.Send, null, tint = if (msg.isBlank()) Color.White.copy(alpha = 0.5f) else Color(0xFF1C1206), modifier = Modifier.size(18.dp)) }
+        }
     }
 }

@@ -35,7 +35,9 @@ class BtWatcher(private val ctx: Context) {
     }.getOrDefault(true)
 
     @SuppressLint("MissingPermission")
-    private fun name(d: BluetoothDevice): String = runCatching { d.alias ?: d.name }.getOrNull()?.ifBlank { null } ?: "Earbuds"
+    private fun name(d: BluetoothDevice): String = runCatching {
+        if (Build.VERSION.SDK_INT >= 30) d.alias ?: d.name else d.name
+    }.getOrNull()?.ifBlank { null } ?: "Earbuds"
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
